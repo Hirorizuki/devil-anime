@@ -164,7 +164,6 @@
             renderGrid(list);
         }
 
-        // Endpoint resmi: /anime/detail?id=...
         async function loadDetail(item) {
             const animeId = item.id || item.slug;
             if (!animeId) return alert('ID anime tidak ditemukan.');
@@ -204,7 +203,6 @@
                         <pre class="overflow-x-auto text-[11px]">${JSON.stringify(res, null, 2)}</pre>
                     </div>`;
             } else if (episodes.length === 0) {
-                // Jika nama field array episode berbeda, tampilkan struktur data agar mudah dicek
                 epContainer.innerHTML = `<pre class="col-span-full text-xs text-slate-400 overflow-x-auto">${JSON.stringify(data, null, 2)}</pre>`;
             } else {
                 episodes.forEach(ep => {
@@ -224,7 +222,6 @@
             detailSection.classList.remove('hidden');
         }
 
-        // Endpoint resmi: /anime/episode?id=...
         async function playEpisode(epId, fullTitle) {
             window.scrollTo({ top: 0, behavior: 'smooth' });
             playerSection.classList.remove('hidden');
@@ -233,7 +230,6 @@
             const res = await fetchAPI(`anime/episode?id=${encodeURIComponent(epId)}`);
             const data = (res && res.data) ? res.data : res;
 
-            // Mencari URL stream utama dan daftar server/resolusi
             let servers = data.streams || data.servers || data.mirrors || data.qualities || [];
             let streamUrl = data.stream_url || data.streaming_url || data.iframe || data.url || data.video_url || '';
 
@@ -265,10 +261,12 @@
 
         function renderPlayer(url) {
             const playerContainer = document.getElementById('playerContainer');
-            if (url.includes('.mp4') || url.includes('.m3u8')) {
-                playerContainer.innerHTML = `<video src="${url}" controls autoplay playsinline class="w-full h-full"></video>`;
+            const proxiedUrl = `/api/proxy?stream_url=${encodeURIComponent(url)}`;
+            
+            if (url.includes('.mp4') || url.includes('/proxy/stream') || url.includes('omnifylabs.sbs')) {
+                playerContainer.innerHTML = `<video src="${proxiedUrl}" controls autoplay playsinline class="w-full h-full bg-black"></video>`;
             } else {
-                playerContainer.innerHTML = `<iframe src="${url}" class="w-full h-full border-0" allowfullscreen></iframe>`;
+                playerContainer.innerHTML = `<iframe src="${proxiedUrl}" class="w-full h-full border-0" allowfullscreen></iframe>`;
             }
         }
 
