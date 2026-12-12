@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DevilAnime - Nonton Anime Sub Indonesia</title>
+    <title>DevilAnime - Nonton Anime & Donghua Sub Indo</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
         body { background-color: #0b0e14; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; }
@@ -49,7 +49,7 @@
                     Tutup Player
                 </button>
             </div>
-            <div class="aspect-video w-full bg-black rounded-lg overflow-hidden relative">
+            <div id="playerContainer" class="aspect-video w-full bg-black rounded-lg overflow-hidden relative flex items-center justify-center">
                 <iframe id="videoFrame" src="" class="w-full h-full border-0" allowfullscreen></iframe>
             </div>
             <div id="serverList" class="mt-3 flex flex-wrap gap-2"></div>
@@ -92,7 +92,6 @@
         const detailSection = document.getElementById('detailSection');
         const playerSection = document.getElementById('playerSection');
 
-        // Mengambil data lewat /api/proxy.js di Vercel
         async function fetchAPI(endpoint) {
             loadingBadge.classList.remove('hidden');
             try {
@@ -102,13 +101,11 @@
                 return json;
             } catch (err) {
                 loadingBadge.classList.add('hidden');
-                alert('Gagal memuat data dari server.');
                 console.error(err);
-                return null;
+                return { status: 'error', message: err.message };
             }
         }
 
-        // Render Daftar Kartu Anime
         function renderGrid(items) {
             animeGrid.innerHTML = '';
             if (!items || items.length === 0) {
@@ -117,42 +114,42 @@
             }
 
             items.forEach(item => {
-                const title = item.title || item.name || item.judul || 'Tanpa Judul';
-                const poster = item.poster || item.thumb || item.image || item.cover || 'https://via.placeholder.com/300x420?text=No+Image';
-                const episode = item.episode || item.latest_episode || item.status || 'Sub Indo';
-                const slug = item.slug || item.id || item.anime_id || '';
+                const title = item.title || item.name || 'Tanpa Judul';
+                const poster = item.poster || item.thumb || item.image || 'https://via.placeholder.com/300x420?text=No+Image';
+                const epText = item.current_episode ? `Ep ${item.current_episode}` : (item.status || 'Sub Indo');
+                const rating = item.rating ? `★ ${item.rating}` : '';
+                const animeId = item.id || item.slug || '';
 
                 const card = document.createElement('div');
                 card.className = 'bg-[#111622] rounded-lg overflow-hidden border border-slate-800/80 cursor-pointer card-hover transition flex flex-col';
-                card.onclick = () => loadDetail(slug, title, poster);
+                card.onclick = () => loadDetail(item);
 
                 card.innerHTML = `
                     <div class="relative aspect-[3/4] overflow-hidden bg-slate-900">
                         <img src="${poster}" alt="${title}" loading="lazy" class="w-full h-full object-cover transition duration-300">
-                        <span class="absolute top-2 left-2 bg-indigo-600/90 text-white text-[11px] font-semibold px-2 py-0.5 rounded shadow">
-                            ${episode}
+                        <span class="absolute top-2 left-2 bg-indigo-600/95 text-white text-[11px] font-semibold px-2 py-0.5 rounded shadow">
+                            ${epText}
                         </span>
+                        ${rating ? `<span class="absolute top-2 right-2 bg-black/75 text-amber-400 text-[11px] font-bold px-2 py-0.5 rounded">${rating}</span>` : ''}
                     </div>
-                    <div class="p-3 flex-grow flex items-center">
+                    <div class="p-3 flex-grow flex flex-col justify-between">
                         <h3 class="text-sm font-semibold line-clamp-2 text-slate-100 hover:text-indigo-400 transition">${title}</h3>
+                        <p class="text-[11px] text-slate-500 mt-1">${item.type || ''} &bull; ${item.uploaded_ago || item.status || ''}</p>
                     </div>
                 `;
                 animeGrid.appendChild(card);
             });
         }
 
-        // Load Kategori (Ongoing / Completed)
         async function loadCategory(endpoint, label) {
             backToGrid();
             sectionTitle.textContent = label;
             const res = await fetchAPI(endpoint);
             if (!res) return;
-
-            const list = Array.isArray(res) ? res : (res.data || res.animeList || res.results || []);
+            const list = Array.isArray(res) ? res : (res.data || res.results || []);
             renderGrid(list);
         }
 
-        // Pencarian Anime
         async function handleSearch(e) {
             e.preventDefault();
             const q = document.getElementById('searchInput').value.trim();
@@ -166,28 +163,42 @@
             renderGrid(list);
         }
 
-        // Load Detail Anime & Daftar Episode
-        async function loadDetail(slug, fallbackTitle, fallbackPoster) {
-            if (!slug) return alert('Slug/ID anime tidak ditemukan di respons API.');
+        // Mencoba beberapa kemungkinan rute detail API OmnifyLabs
+        async function loadDetail(item) {
+            const animeId = item.id || item.slug;
+            if (!animeId) return alert('ID anime tidak ditemukan.');
             window.scrollTo({ top: 0, behavior: 'smooth' });
 
-            const res = await fetchAPI(`anime/${slug}`);
-            if (!res) return;
+            // Coba rute /anime/detail/:id terlebih dahulu
+            let res = await fetchAPI(`anime/detail/${animeId}`);
+            
+            // Jika gagal, coba rute cadangan /anime/info/:id
+            if (!res || res.status === 'error' || res.success === false) {
+                const resAlt = await fetchAPI(`anime/info/${animeId}`);
+                if (resAlt && resAlt.success !== false && resAlt.status !== 'error') {
+                    res = resAlt;
+                }
+            }
 
-            const data = res.data || res;
-            const title = data.title || fallbackTitle;
-            const poster = data.poster || data.thumb || fallbackPoster;
-            const synopsis = data.synopsis || data.sinopsis || 'Sinopsis belum tersedia.';
+            const isError = !res || res.status === 'error' || res.success === false;
+            const data = (!isError && res.data) ? res.data : (isError ? item : res);
+
+            const title = data.title || item.title;
+            const poster = data.poster || item.poster;
+            const synopsis = data.synopsis || data.description || data.sinopsis || 'Sinopsis belum tersedia.';
+            const genres = Array.isArray(data.genres) ? data.genres.join(', ') : (item.genres ? item.genres.join(', ') : '-');
             const episodes = data.episodes || data.episode_list || data.episodeList || [];
 
             document.getElementById('detailContent').innerHTML = `
                 <img src="${poster}" class="w-44 h-64 object-cover rounded-lg shadow-lg mx-auto md:mx-0">
                 <div class="flex-grow">
                     <h2 class="text-2xl font-bold text-white mb-2">${title}</h2>
-                    <div class="flex flex-wrap gap-2 text-xs text-slate-300 mb-4">
-                        <span class="bg-slate-800 px-2.5 py-1 rounded">Status: ${data.status || '-'}</span>
-                        <span class="bg-slate-800 px-2.5 py-1 rounded">Score: ${data.score || data.rating || '-'}</span>
+                    <div class="flex flex-wrap gap-2 text-xs text-slate-300 mb-3">
+                        <span class="bg-indigo-600/30 border border-indigo-500/40 text-indigo-300 px-2.5 py-1 rounded">Status: ${data.status || item.status || '-'}</span>
+                        <span class="bg-slate-800 px-2.5 py-1 rounded">Score: ★ ${data.rating || item.rating || '-'}</span>
+                        <span class="bg-slate-800 px-2.5 py-1 rounded">Tipe: ${data.type || item.type || '-'}</span>
                     </div>
+                    <p class="text-xs text-indigo-400 mb-3">Genre: ${genres}</p>
                     <p class="text-sm text-slate-400 leading-relaxed">${synopsis}</p>
                 </div>
             `;
@@ -195,16 +206,23 @@
             const epContainer = document.getElementById('episodeList');
             epContainer.innerHTML = '';
 
-            if (episodes.length === 0) {
-                epContainer.innerHTML = '<p class="col-span-full text-sm text-slate-500">Daftar episode kosong atau format endpoint berbeda.</p>';
+            if (isError) {
+                epContainer.innerHTML = `
+                    <div class="col-span-full bg-red-950/40 border border-red-800/60 p-3 rounded text-xs text-red-300">
+                        <p class="font-bold mb-1">Endpoint detail API belum cocok. Respons server:</p>
+                        <pre class="overflow-x-auto text-[11px]">${JSON.stringify(res, null, 2)}</pre>
+                    </div>`;
+            } else if (episodes.length === 0) {
+                epContainer.innerHTML = `<pre class="col-span-full text-xs text-slate-400 overflow-x-auto">${JSON.stringify(data, null, 2)}</pre>`;
             } else {
                 episodes.forEach(ep => {
-                    const epTitle = ep.title || ep.episode || `Ep ${ep.number || ''}`;
-                    const epSlug = ep.slug || ep.id || ep.url;
+                    const epNum = ep.episode || ep.number || ep.ep || '';
+                    const epTitle = ep.title || (epNum ? `Episode ${epNum}` : 'Tonton');
+                    const epId = ep.id || ep.slug || ep.episode_id;
                     const btn = document.createElement('button');
                     btn.className = 'bg-[#1a2234] hover:bg-indigo-600 text-slate-200 hover:text-white text-xs font-medium py-2.5 px-3 rounded border border-slate-700/70 transition truncate';
                     btn.textContent = epTitle;
-                    btn.onclick = () => playEpisode(epSlug, `${title} - ${epTitle}`);
+                    btn.onclick = () => playEpisode(epId, `${title} - ${epTitle}`);
                     epContainer.appendChild(btn);
                 });
             }
@@ -214,39 +232,55 @@
             detailSection.classList.remove('hidden');
         }
 
-        // Putar Video Episode
-        async function playEpisode(epSlug, fullTitle) {
+        async function playEpisode(epId, fullTitle) {
             window.scrollTo({ top: 0, behavior: 'smooth' });
             playerSection.classList.remove('hidden');
             document.getElementById('playerTitle').textContent = fullTitle;
 
-            const res = await fetchAPI(`episode/${epSlug}`);
-            if (!res) return;
+            // Coba rute /anime/episode/:id lalu cadangan /episode/:id
+            let res = await fetchAPI(`anime/episode/${epId}`);
+            if (!res || res.status === 'error' || res.success === false) {
+                res = await fetchAPI(`episode/${epId}`);
+            }
 
-            const data = res.data || res;
-            const streamUrl = data.stream_url || data.iframe || data.url || data.video || '';
-            const servers = data.servers || data.mirrors || [];
+            const data = (res && res.data) ? res.data : res;
+            const streamUrl = data.stream_url || data.streaming_url || data.iframe || data.url || data.video_url || '';
+            const servers = data.servers || data.mirrors || data.streams || data.qualities || [];
 
-            const videoFrame = document.getElementById('videoFrame');
+            const playerContainer = document.getElementById('playerContainer');
             if (streamUrl) {
-                videoFrame.src = streamUrl;
+                if (streamUrl.includes('.mp4') || streamUrl.includes('.m3u8')) {
+                    playerContainer.innerHTML = `<video src="${streamUrl}" controls autoplay class="w-full h-full"></video>`;
+                } else {
+                    playerContainer.innerHTML = `<iframe src="${streamUrl}" class="w-full h-full border-0" allowfullscreen></iframe>`;
+                }
+            } else {
+                playerContainer.innerHTML = `<pre class="p-4 text-xs text-red-300 overflow-auto w-full h-full">${JSON.stringify(res, null, 2)}</pre>`;
             }
 
             const serverList = document.getElementById('serverList');
             serverList.innerHTML = '';
             if (Array.isArray(servers) && servers.length > 0) {
                 servers.forEach(srv => {
+                    const sUrl = srv.url || srv.stream_url || srv.iframe || srv.link;
+                    if (!sUrl) return;
                     const sBtn = document.createElement('button');
                     sBtn.className = 'text-xs bg-slate-800 hover:bg-indigo-600 px-3 py-1.5 rounded text-white transition';
-                    sBtn.textContent = srv.name || srv.server || srv.quality || 'Server';
-                    sBtn.onclick = () => { videoFrame.src = srv.url || srv.iframe; };
+                    sBtn.textContent = srv.name || srv.server || srv.quality || srv.resolution || 'Server';
+                    sBtn.onclick = () => {
+                        if (sUrl.includes('.mp4') || sUrl.includes('.m3u8')) {
+                            playerContainer.innerHTML = `<video src="${sUrl}" controls autoplay class="w-full h-full"></video>`;
+                        } else {
+                            playerContainer.innerHTML = `<iframe src="${sUrl}" class="w-full h-full border-0" allowfullscreen></iframe>`;
+                        }
+                    };
                     serverList.appendChild(sBtn);
                 });
             }
         }
 
         function closePlayer() {
-            document.getElementById('videoFrame').src = '';
+            document.getElementById('playerContainer').innerHTML = `<iframe id="videoFrame" src="" class="w-full h-full border-0" allowfullscreen></iframe>`;
             playerSection.classList.add('hidden');
         }
 
