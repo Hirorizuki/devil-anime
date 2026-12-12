@@ -23,7 +23,7 @@
 
             <!-- Menu Utama (Terpisah Murni) -->
             <div class="flex flex-wrap items-center gap-3 sm:gap-5 text-sm font-medium">
-                <button onclick="selectTab('anime', 'anime/filter?type=anime', 'Katalog Anime (Khusus Anime)')" id="tab-anime" class="hover:text-indigo-400 transition">Anime</button>
+                <button onclick="selectTab('anime', 'anime/filter?type=anime', 'Katalog Anime')" id="tab-anime" class="hover:text-indigo-400 transition">Anime</button>
                 <button onclick="selectTab('donghua', 'anime/donghua', 'Katalog Donghua')" id="tab-donghua" class="hover:text-indigo-400 transition">Donghua</button>
                 <button onclick="selectTab('movies', 'anime/movies', 'Anime & Donghua Movie')" id="tab-movies" class="hover:text-indigo-400 transition">Movies</button>
                 <button onclick="selectTab('all', 'anime/list', 'Semua Katalog Lengkap (A-Z)')" id="tab-all" class="hover:text-indigo-400 transition">Semua Katalog</button>
@@ -47,7 +47,7 @@
                 <button onclick="applySubFilter('anime/filter?type=anime&status=ongoing', 'Anime Ongoing')" class="bg-slate-800/80 hover:bg-indigo-600 px-3 py-1 rounded-full whitespace-nowrap transition">Anime Ongoing</button>
                 <button onclick="applySubFilter('anime/filter?type=anime&status=completed', 'Anime Tamat')" class="bg-slate-800/80 hover:bg-indigo-600 px-3 py-1 rounded-full whitespace-nowrap transition">Anime Tamat</button>
                 <button onclick="applySubFilter('anime/popular?period=all', 'Terpopuler')" class="bg-slate-800/80 hover:bg-indigo-600 px-3 py-1 rounded-full whitespace-nowrap transition">Terpopuler</button>
-                <button onclick="applySubFilter('anime/donghua', 'Khusus Donghua')" class="bg-slate-800/80 hover:bg-indigo-600 px-3 py-1 rounded-full whitespace-nowrap transition">Khusus Donghua</button>
+                <button onclick="applySubFilter('anime/donghua', 'Donghua')" class="bg-slate-800/80 hover:bg-indigo-600 px-3 py-1 rounded-full whitespace-nowrap transition">Donghua</button>
             </div>
         </div>
     </nav>
@@ -95,16 +95,14 @@
         <!-- Grid Kartu Anime -->
         <div id="animeGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
 
-        <!-- Kontrol Halaman (Pagination) -->
-        <div id="paginationControls" class="mt-8 flex items-center justify-center gap-3 hidden">
-            <button id="prevPageBtn" onclick="changePage(-1)" class="bg-[#1a2234] hover:bg-indigo-600 disabled:opacity-40 disabled:pointer-events-none text-white text-sm px-4 py-2 rounded-lg border border-slate-700 transition">
-                &larr; Sebelumnya
+        <!-- Kontrol Halaman (Pagination Permanen) -->
+        <div id="paginationControls" class="mt-8 flex flex-wrap items-center justify-center gap-2">
+            <button id="prevPageBtn" onclick="changePage(-1)" class="bg-[#1a2234] hover:bg-indigo-600 disabled:opacity-40 disabled:pointer-events-none text-white text-xs sm:text-sm px-3 py-2 rounded-lg border border-slate-700 transition">
+                &larr; Prev
             </button>
-            <span id="pageIndicator" class="text-sm text-slate-300 font-medium px-3 py-2 bg-[#111622] rounded-lg border border-slate-800">
-                Halaman 1
-            </span>
-            <button id="nextPageBtn" onclick="changePage(1)" class="bg-[#1a2234] hover:bg-indigo-600 disabled:opacity-40 disabled:pointer-events-none text-white text-sm px-4 py-2 rounded-lg border border-slate-700 transition">
-                Berikutnya &rarr;
+            <div id="pageNumbers" class="flex flex-wrap items-center gap-1.5"></div>
+            <button id="nextPageBtn" onclick="changePage(1)" class="bg-[#1a2234] hover:bg-indigo-600 disabled:opacity-40 disabled:pointer-events-none text-white text-xs sm:text-sm px-3 py-2 rounded-lg border border-slate-700 transition">
+                Next &rarr;
             </button>
         </div>
 
@@ -127,6 +125,7 @@
         let currentBaseEndpoint = 'anime/filter?type=anime';
         let currentLabel = 'Katalog Anime';
         let currentPage = 1;
+        let isDetailOpen = false;
         const perPage = 40;
 
         async function fetchAPI(endpoint) {
@@ -143,12 +142,12 @@
             }
         }
 
-        function renderGrid(items, pagination) {
+        function renderGrid(items, rawResponse) {
             animeGrid.innerHTML = '';
             if (!items || items.length === 0) {
-                animeGrid.innerHTML = '<p class="col-span-full text-center text-slate-400 py-10">Tidak ada data ditemukan.</p>';
-                paginationControls.classList.add('hidden');
-                totalInfo.textContent = '';
+                animeGrid.innerHTML = '<p class="col-span-full text-center text-slate-400 py-10">Tidak ada data di halaman ini.</p>';
+                totalInfo.textContent = `Halaman ${currentPage} (Kosong)`;
+                updatePaginationUI(items ? items.length : 0, rawResponse);
                 return;
             }
 
@@ -184,16 +183,48 @@
                 animeGrid.appendChild(card);
             });
 
-            // Atur tampilan tombol halaman (Pagination)
-            if (pagination && pagination.total_pages) {
-                paginationControls.classList.remove('hidden');
-                document.getElementById('pageIndicator').textContent = `Halaman ${pagination.page} dari ${pagination.total_pages}`;
-                document.getElementById('prevPageBtn').disabled = !pagination.has_prev_page && pagination.page <= 1;
-                document.getElementById('nextPageBtn').disabled = !pagination.has_next_page && pagination.page >= pagination.total_pages;
-                totalInfo.textContent = `Menampilkan ${items.length} dari total ${pagination.total_items || '?'} judul`;
-            } else {
+            updatePaginationUI(items.length, rawResponse);
+        }
+
+        function updatePaginationUI(itemCount, res) {
+            if (isDetailOpen) {
                 paginationControls.classList.add('hidden');
-                totalInfo.textContent = `Menampilkan ${items.length} judul`;
+                return;
+            }
+
+            paginationControls.classList.remove('hidden');
+            const pag = (res && (res.pagination || res.meta)) || {};
+            const totalPages = pag.total_pages || pag.totalPages || pag.last_page || null;
+            const totalItems = pag.total_items || pag.totalItems || pag.total || null;
+            const hasNext = totalPages ? (currentPage < totalPages) : (itemCount >= perPage || itemCount > 0);
+
+            totalInfo.textContent = totalItems 
+                ? `Halaman ${currentPage}${totalPages ? ' dari ' + totalPages : ''} • Menampilkan ${itemCount} dari ${totalItems} judul`
+                : `Halaman ${currentPage} • Menampilkan ${itemCount} judul`;
+
+            document.getElementById('prevPageBtn').disabled = currentPage <= 1;
+            document.getElementById('nextPageBtn').disabled = !hasNext || itemCount === 0;
+
+            // Buat tombol angka halaman (misal: 1, 2, 3, 4, 5)
+            const pageNumbersContainer = document.getElementById('pageNumbers');
+            pageNumbersContainer.innerHTML = '';
+
+            const maxEstimated = totalPages || (hasNext ? currentPage + 3 : currentPage);
+            let startPage = Math.max(1, currentPage - 2);
+            let endPage = Math.min(maxEstimated, startPage + 4);
+            if (endPage - startPage < 4) {
+                startPage = Math.max(1, endPage - 4);
+            }
+
+            for (let p = startPage; p <= endPage; p++) {
+                const btn = document.createElement('button');
+                const isActive = p === currentPage;
+                btn.className = isActive
+                    ? 'bg-indigo-600 text-white font-bold text-xs sm:text-sm px-3.5 py-2 rounded-lg border border-indigo-500'
+                    : 'bg-[#1a2234] hover:bg-slate-700 text-slate-300 text-xs sm:text-sm px-3.5 py-2 rounded-lg border border-slate-700 transition';
+                btn.textContent = p;
+                btn.onclick = () => goToPage(p);
+                pageNumbersContainer.appendChild(btn);
             }
         }
 
@@ -206,7 +237,7 @@
             const res = await fetchAPI(fullUrl);
             if (!res) return;
             const list = Array.isArray(res) ? res : (res.data || res.results || []);
-            renderGrid(list, res.pagination);
+            renderGrid(list, res);
         }
 
         function selectTab(tabName, endpoint, label) {
@@ -230,11 +261,15 @@
             fetchPageData();
         }
 
-        function changePage(delta) {
-            currentPage += delta;
-            if (currentPage < 1) currentPage = 1;
+        function goToPage(pageNum) {
+            if (pageNum < 1 || pageNum === currentPage) return;
+            currentPage = pageNum;
             window.scrollTo({ top: 0, behavior: 'smooth' });
             fetchPageData();
+        }
+
+        function changePage(delta) {
+            goToPage(currentPage + delta);
         }
 
         async function handleSearch(e) {
@@ -251,6 +286,7 @@
             const animeId = item.id || item.slug;
             if (!animeId) return alert('ID anime tidak ditemukan.');
             window.scrollTo({ top: 0, behavior: 'smooth' });
+            isDetailOpen = true;
 
             const res = await fetchAPI(`anime/detail?id=${encodeURIComponent(animeId)}`);
             const isError = !res || res.status === 'error' || res.success === false;
@@ -360,17 +396,16 @@
         }
 
         function backToGrid() {
+            isDetailOpen = false;
             detailSection.classList.add('hidden');
             animeGrid.classList.remove('hidden');
             document.getElementById('gridHeader').classList.remove('hidden');
-            if (document.getElementById('pageIndicator').textContent !== 'Halaman 1' || animeGrid.children.length > 0) {
-                paginationControls.classList.remove('hidden');
-            }
+            paginationControls.classList.remove('hidden');
         }
 
         function loadHome() {
             closePlayer();
-            selectTab('anime', 'anime/filter?type=anime', 'Katalog Anime Terbaru');
+            selectTab('anime', 'anime/filter?type=anime', 'Katalog Anime');
         }
 
         loadHome();
