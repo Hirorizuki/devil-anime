@@ -26,6 +26,7 @@
                 <button onclick="selectTab('anime')" id="tab-anime" class="hover:text-indigo-400 transition">Anime</button>
                 <button onclick="selectTab('donghua')" id="tab-donghua" class="hover:text-indigo-400 transition">Donghua</button>
                 <button onclick="selectTab('movies')" id="tab-movies" class="hover:text-indigo-400 transition">Movies</button>
+                <button onclick="selectTab('upcoming')" id="tab-upcoming" class="hover:text-indigo-400 transition">Segera Tayang</button>
                 <button onclick="selectTab('all')" id="tab-all" class="hover:text-indigo-400 transition">Semua Katalog</button>
             </div>
 
@@ -39,7 +40,7 @@
             </form>
         </div>
 
-        <!-- Sub-Filter Dinamis -->
+        <!-- Sub-Filter Dinamis Sesuai Tab -->
         <div id="subFilterBar" class="bg-[#0d111a] border-t border-slate-800/70">
             <div id="subFilterButtons" class="max-w-7xl mx-auto px-4 py-2 flex items-center gap-2 overflow-x-auto text-xs"></div>
         </div>
@@ -119,80 +120,138 @@
         let currentTab = 'anime';
         let currentBaseEndpoint = 'anime/latest';
         let currentLabel = 'Anime - Baru Upload';
-        let currentClientFilter = 'animeOnly';
+        let currentRule = { category: 'anime', status: null, sort: 'latest' };
         let currentPage = 1;
         let isDetailOpen = false;
-        const perPage = 40;
+        const perPage = 24;
 
-        // Menyimpan daftar ID resmi Donghua agar tidak bocor ke tab Anime
+        // Cache ID dari /anime/donghua untuk memastikan pemisahan 100% akurat
         let donghuaIdSet = new Set();
-        let donghuaCacheLoaded = false;
+        let donghuaPreloaded = false;
 
+        // Konfigurasi Sub-Filter menggunakan endpoint asli OmnifyRepository
         const tabConfig = {
             anime: {
                 defaultIndex: 0,
                 filters: [
-                    { label: 'Baru Upload', endpoint: 'anime/latest', clientFilter: 'animeOnly' },
-                    { label: 'Anime Ongoing', endpoint: 'anime/filter?type=anime&status=ongoing', clientFilter: null },
-                    { label: 'Anime Tamat', endpoint: 'anime/filter?type=anime&status=completed', clientFilter: null },
-                    { label: 'Anime Populer', endpoint: 'anime/filter?type=anime&sort=popularity', clientFilter: null }
+                    { label: 'Baru Upload', endpoint: 'anime/latest', rule: { category: 'anime', status: null, sort: 'latest' } },
+                    { label: 'Anime Ongoing', endpoint: 'anime/latest', rule: { category: 'anime', status: 'ongoing', sort: 'latest' } },
+                    { label: 'Anime Tamat', endpoint: 'anime/popular?period=all', rule: { category: 'anime', status: 'completed', sort: 'popular' } },
+                    { label: 'Anime Populer', endpoint: 'anime/popular?period=weekly', rule: { category: 'anime', status: null, sort: 'popular' } },
+                    { label: 'Rating Tertinggi', endpoint: 'anime/popular?period=all', rule: { category: 'anime', status: null, sort: 'rating' } }
                 ]
             },
             donghua: {
                 defaultIndex: 0,
                 filters: [
-                    { label: 'Baru Upload', endpoint: 'anime/donghua', clientFilter: 'sortLatest' },
-                    { label: 'Donghua Ongoing', endpoint: 'anime/filter?type=donghua&status=ongoing', clientFilter: null },
-                    { label: 'Donghua Tamat', endpoint: 'anime/filter?type=donghua&status=completed', clientFilter: null },
-                    { label: 'Semua Donghua', endpoint: 'anime/donghua', clientFilter: null }
+                    { label: 'Baru Upload', endpoint: 'anime/donghua', rule: { category: 'donghua', status: null, sort: 'latest' } },
+                    { label: 'Donghua Ongoing', endpoint: 'anime/donghua', rule: { category: 'donghua', status: 'ongoing', sort: 'latest' } },
+                    { label: 'Donghua Tamat', endpoint: 'anime/donghua', rule: { category: 'donghua', status: 'completed', sort: 'latest' } },
+                    { label: 'Donghua Rating Tertinggi', endpoint: 'anime/donghua', rule: { category: 'donghua', status: null, sort: 'rating' } }
                 ]
             },
             movies: {
                 defaultIndex: 0,
                 filters: [
-                    { label: 'Semua Movie', endpoint: 'anime/movies', clientFilter: null },
-                    { label: 'Anime Movie', endpoint: 'anime/filter?type=movie&origin=JP', clientFilter: null },
-                    { label: 'Donghua Movie', endpoint: 'anime/filter?type=movie&origin=CN', clientFilter: null },
-                    { label: 'Movie Tamat', endpoint: 'anime/filter?type=movie&status=completed', clientFilter: null }
+                    { label: 'Semua Movie', endpoint: 'anime/movies', rule: { category: 'movie', status: null, sort: 'latest' } },
+                    { label: 'Anime Movie', endpoint: 'anime/movies', rule: { category: 'animeMovie', status: null, sort: 'latest' } },
+                    { label: 'Donghua Movie', endpoint: 'anime/movies', rule: { category: 'donghuaMovie', status: null, sort: 'latest' } },
+                    { label: 'Movie Rating Tertinggi', endpoint: 'anime/movies', rule: { category: 'movie', status: null, sort: 'rating' } }
+                ]
+            },
+            upcoming: {
+                defaultIndex: 0,
+                filters: [
+                    { label: 'Segera Tayang', endpoint: 'anime/upcoming', rule: { category: 'all', status: null, sort: 'latest' } }
                 ]
             },
             all: {
                 defaultIndex: 0,
                 filters: [
-                    { label: 'Baru Upload (Semua)', endpoint: 'anime/latest', clientFilter: 'sortLatest' },
-                    { label: 'Semua Ongoing', endpoint: 'anime/filter?status=ongoing', clientFilter: null },
-                    { label: 'Semua Tamat', endpoint: 'anime/filter?status=completed', clientFilter: null },
-                    { label: 'Semua Populer', endpoint: 'anime/popular?period=all', clientFilter: null }
+                    { label: 'Baru Upload (Semua)', endpoint: 'anime/latest', rule: { category: 'all', status: null, sort: 'latest' } },
+                    { label: 'Populer Harian', endpoint: 'anime/popular?period=daily', rule: { category: 'all', status: null, sort: 'popular' } },
+                    { label: 'Populer Mingguan', endpoint: 'anime/popular?period=weekly', rule: { category: 'all', status: null, sort: 'popular' } },
+                    { label: 'Populer Sepanjang Masa', endpoint: 'anime/popular?period=all', rule: { category: 'all', status: null, sort: 'popular' } }
                 ]
             }
         };
 
         const fallbackPoster = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='420' viewBox='0 0 300 420'%3E%3Crect fill='%23161d2e' width='300' height='420'/%3E%3Ctext fill='%2364748b' font-family='sans-serif' font-size='18' font-weight='bold' x='50%25' y='50%25' text-anchor='middle' dominant-baseline='middle'%3EDEVILANIME%3C/text%3E%3C/svg%3E";
 
-        // Deteksi ketat apakah item termasuk Donghua atau Anime
-        function checkIsDonghua(item) {
+        // Logika identik dengan CatalogCategoryChip.donghua di catalog_providers.dart
+        function isItemDonghua(item) {
             if (!item) return false;
-            if (item.id && donghuaIdSet.has(item.id)) return true;
-            if (item.origin === 'CN' || item.origin === 'China') return true;
-            if (item.category === 'donghua' || item.type === 'Donghua') return true;
-            if (item.type === 'ONA' && Array.isArray(item.genres) && item.genres.includes('Martial Arts')) return true;
-            return false;
+            const id = String(item.id || item.slug || '').trim();
+            if (id && donghuaIdSet.has(id)) return true;
+
+            const origin = String(item.origin || item.country || '').toLowerCase();
+            const type = String(item.type || item.format || '').toLowerCase();
+            const cat = String(item.category || '').toLowerCase();
+
+            return origin.includes('china') ||
+                   origin.includes('cn') ||
+                   origin.includes('donghua') ||
+                   cat.includes('donghua') ||
+                   type === 'ona' ||
+                   type === 'donghua';
         }
 
-        // Ambil daftar ID Donghua dari server sebagai filter pemisah akurat
-        async function ensureDonghuaCache() {
-            if (donghuaCacheLoaded) return;
+        function isItemCompleted(statusStr) {
+            const s = String(statusStr || '').trim().toLowerCase();
+            return s.includes('complet') || s.includes('finish') || s.includes('tamat');
+        }
+
+        async function preloadDonghuaIds() {
+            if (donghuaPreloaded) return;
             try {
-                const res = await fetch('/api/anime/donghua?page=1&per_page=100');
-                const json = await res.json();
-                const list = Array.isArray(json) ? json : (json.data || json.results || []);
-                list.forEach(d => {
-                    if (d.id) donghuaIdSet.add(d.id);
+                // Ambil 3 halaman awal /anime/donghua secara paralel agar daftar ID Donghua lengkap
+                const pages = [1, 2, 3];
+                const responses = await Promise.all(
+                    pages.map(p => fetch(`/api/anime/donghua?page=${p}&per_page=24`).then(r => r.json()).catch(() => null))
+                );
+                responses.forEach(res => {
+                    if (!res) return;
+                    const list = Array.isArray(res) ? res : (res.data || res.results || []);
+                    list.forEach(d => {
+                        const id = String(d.id || d.slug || '').trim();
+                        if (id) donghuaIdSet.add(id);
+                    });
                 });
-                donghuaCacheLoaded = true;
+                donghuaPreloaded = true;
             } catch (e) {
-                console.warn('Gagal memuat referensi donghua:', e);
+                console.warn('Preload donghua IDs skip:', e);
             }
+        }
+
+        function applyRules(rawItems) {
+            if (!Array.isArray(rawItems)) return [];
+            const rule = currentRule || { category: 'all', status: null, sort: 'latest' };
+
+            let filtered = rawItems.filter(item => {
+                const donghua = isItemDonghua(item);
+
+                if (rule.category === 'anime' && donghua) return false;
+                if (rule.category === 'donghua' && !donghua) return false;
+                if (rule.category === 'animeMovie' && donghua) return false;
+                if (rule.category === 'donghuaMovie' && !donghua) return false;
+
+                if (rule.status === 'ongoing') {
+                    if (isItemCompleted(item.status) || String(item.status || '').toLowerCase().includes('upcoming')) {
+                        return false;
+                    }
+                } else if (rule.status === 'completed') {
+                    if (!isItemCompleted(item.status)) return false;
+                }
+
+                return true;
+            });
+
+            // Jika sort === 'latest', JANGAN di-sort ulang agar urutan rilis baru dari API tetap terjaga
+            if (rule.sort === 'rating') {
+                filtered.sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0));
+            }
+
+            return filtered;
         }
 
         function renderSubFilters(tabKey, activeIndex) {
@@ -226,36 +285,13 @@
             }
         }
 
-        function filterAndSortItems(items) {
-            if (!Array.isArray(items)) return [];
-            let result = [...items];
-
-            // Saring ketat Anime vs Donghua
-            if (currentClientFilter === 'animeOnly') {
-                result = result.filter(item => !checkIsDonghua(item));
-            } else if (currentClientFilter === 'donghuaOnly') {
-                result = result.filter(item => checkIsDonghua(item));
-            }
-
-            // Urutkan rilis paling baru di atas
-            if (currentClientFilter) {
-                result.sort((a, b) => {
-                    const timeA = a.updated_at ? new Date(a.updated_at).getTime() : 0;
-                    const timeB = b.updated_at ? new Date(b.updated_at).getTime() : 0;
-                    return timeB - timeA;
-                });
-            }
-
-            return result;
-        }
-
         function renderGrid(rawItems, rawResponse) {
             animeGrid.innerHTML = '';
-            const items = filterAndSortItems(rawItems);
+            const items = applyRules(rawItems);
 
             if (!items || items.length === 0) {
-                animeGrid.innerHTML = '<p class="col-span-full text-center text-slate-400 py-10">Tidak ada data di halaman ini.</p>';
-                totalInfo.textContent = `Halaman ${currentPage} (Kosong)`;
+                animeGrid.innerHTML = '<p class="col-span-full text-center text-slate-400 py-10">Tidak ada data pada filter/halaman ini. Coba halaman berikutnya.</p>';
+                totalInfo.textContent = `Halaman ${currentPage} (0 judul cocok)`;
                 updatePaginationUI(0, rawResponse);
                 return;
             }
@@ -265,9 +301,9 @@
                 const poster = item.poster || item.thumb || item.image || item.cover || fallbackPoster;
                 const epText = item.current_episode ? `Ep ${item.current_episode}` : (item.status || 'Sub Indo');
                 const rating = item.rating ? `★ ${item.rating}` : '';
-                const isDonghua = checkIsDonghua(item);
-                const categoryLabel = isDonghua ? 'Donghua' : (item.type === 'Movie' ? 'Movie' : 'Anime');
-                const badgeColor = isDonghua ? 'bg-amber-600/90 text-white' : 'bg-slate-900/90 text-slate-200';
+                const donghua = isItemDonghua(item);
+                const categoryLabel = donghua ? 'Donghua' : (String(item.type || '').toLowerCase().includes('movie') ? 'Movie' : 'Anime');
+                const badgeColor = donghua ? 'bg-amber-600/90 text-white' : 'bg-slate-900/90 text-slate-200';
                 const uploadTime = item.uploaded_ago ? `• ${item.uploaded_ago}` : '';
 
                 const card = document.createElement('div');
@@ -305,12 +341,9 @@
             paginationControls.classList.remove('hidden');
             const pag = (res && (res.pagination || res.meta)) || {};
             const totalPages = pag.total_pages || pag.totalPages || pag.last_page || null;
-            const totalItems = pag.total_items || pag.totalItems || pag.total || null;
-            const hasNext = totalPages ? (currentPage < totalPages) : (itemCount > 0);
+            const hasNext = pag.has_next ?? pag.hasNext ?? (totalPages ? currentPage < totalPages : true);
 
-            totalInfo.textContent = (totalItems && !currentClientFilter)
-                ? `Halaman ${currentPage}${totalPages ? ' dari ' + totalPages : ''} • Menampilkan ${itemCount} dari ${totalItems} judul`
-                : `Halaman ${currentPage}${totalPages ? ' dari ' + totalPages : ''} • Menampilkan ${itemCount} judul`;
+            totalInfo.textContent = `Halaman ${currentPage}${totalPages ? ' dari ' + totalPages : ''} • Menampilkan ${itemCount} judul`;
 
             document.getElementById('prevPageBtn').disabled = currentPage <= 1;
             document.getElementById('nextPageBtn').disabled = !hasNext;
@@ -342,12 +375,10 @@
             sectionTitle.textContent = currentLabel;
             loadingBadge.classList.remove('hidden');
 
-            // Pastikan daftar referensi Donghua sudah dimuat sebelum memfilter
-            await ensureDonghuaCache();
+            await preloadDonghuaIds();
 
             const separator = currentBaseEndpoint.includes('?') ? '&' : '?';
-            const fetchLimit = currentClientFilter ? 60 : perPage;
-            const fullUrl = `${currentBaseEndpoint}${separator}page=${currentPage}&per_page=${fetchLimit}`;
+            const fullUrl = `${currentBaseEndpoint}${separator}page=${currentPage}&per_page=${perPage}`;
             
             const res = await fetchAPI(fullUrl);
             if (!res) return;
@@ -357,7 +388,7 @@
 
         function selectTab(tabName) {
             currentTab = tabName;
-            ['anime', 'donghua', 'movies', 'all'].forEach(t => {
+            ['anime', 'donghua', 'movies', 'upcoming', 'all'].forEach(t => {
                 const el = document.getElementById(`tab-${t}`);
                 if (el) el.classList.remove('text-indigo-400', 'font-bold');
             });
@@ -375,7 +406,7 @@
 
             currentBaseEndpoint = selected.endpoint;
             currentLabel = `${tabTitle}${selected.label}`;
-            currentClientFilter = selected.clientFilter;
+            currentRule = selected.rule;
             currentPage = 1;
 
             renderSubFilters(currentTab, filterIndex);
@@ -399,7 +430,7 @@
             if (!q) return;
             currentBaseEndpoint = `anime/search?q=${encodeURIComponent(q)}`;
             currentLabel = `Hasil Pencarian: "${q}"`;
-            currentClientFilter = null;
+            currentRule = { category: 'all', status: null, sort: 'latest' };
             currentPage = 1;
             fetchPageData();
         }
