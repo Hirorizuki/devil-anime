@@ -74,12 +74,99 @@
                 <h3 class="text-lg font-bold mb-3 border-b border-slate-800 pb-2">Daftar Episode</h3>
                 <div id="episodeList" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-80 overflow-y-auto pr-1"></div>
             </div>
+Masalahnya karena endpoint `/anime/filter` dari server mengurutkan data secara abjad/default, bukan berdasarkan episode yang **baru saja di-upload** (`updated_at`). Sementara itu, endpoint khusus rilis terbaru dari API (`/anime/latest` dan `/anime/ongoing`) menggabungkan Anime dan Donghua.
+
+Untuk mengatasinya agar **yang benar-benar baru di-upload selalu tampil paling atas** sekaligus **tetap terpisah murni** antara Anime dan Donghua:
+1. Untuk tombol **Baru Upload (Terbaru)**, kita ambil dari endpoint rilis terbaru (`anime/latest`), lalu di sisi frontend otomatis disaring ketat (`origin !== 'CN'` untuk tab **Anime**, dan `origin === 'CN'` untuk tab **Donghua**), kemudian diurutkan langsung berdasarkan `updated_at` paling baru.
+2. Untuk tombol **Ongoing**, **Tamat**, dan **Populer**, tetap menggunakan endpoint `/anime/filter` yang mendukung ratusan halaman penuh.
+
+### Update `public/index.html` (Full HTML)
+
+Salin seluruh kode di bawah ini -> tempelkan ke file **`public/index.html`** di GitHub kamu -> ketuk **Commit changes**:
+
+```html
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DevilAnime - Nonton Anime & Donghua Sub Indo</title>
+    <script src="[https://cdn.tailwindcss.com](https://cdn.tailwindcss.com)"></script>
+    <style>
+        body { background-color: #0b0e14; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; }
+        .card-hover:hover img { transform: scale(1.05); }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <nav class="bg-[#111622] border-b border-slate-800 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+            <a href="#" onclick="loadHome()" class="text-2xl font-bold text-indigo-500 tracking-wide">
+                DEVIL<span class="text-white">ANIME</span>
+            </a>
+
+            <!-- Menu Utama (Terpisah Murni) -->
+            <div class="flex flex-wrap items-center gap-3 sm:gap-5 text-sm font-medium">
+                <button onclick="selectTab('anime')" id="tab-anime" class="hover:text-indigo-400 transition">Anime</button>
+                <button onclick="selectTab('donghua')" id="tab-donghua" class="hover:text-indigo-400 transition">Donghua</button>
+                <button onclick="selectTab('movies')" id="tab-movies" class="hover:text-indigo-400 transition">Movies</button>
+                <button onclick="selectTab('all')" id="tab-all" class="hover:text-indigo-400 transition">Semua Katalog</button>
+            </div>
+
+            <!-- Form Pencarian -->
+            <form onsubmit="handleSearch(event)" class="flex w-full sm:w-auto">
+                <input type="text" id="searchInput" placeholder="Cari judul anime / donghua..." 
+                    class="bg-[#1a2234] text-sm text-white px-4 py-2 rounded-l-lg border border-slate-700 focus:outline-none focus:border-indigo-500 w-full sm:w-64">
+                <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-r-lg text-sm font-semibold transition">
+                    Cari
+                </button>
+            </form>
+        </div>
+
+        <!-- Sub-Filter Dinamis Sesuai Kategori Tab -->
+        <div id="subFilterBar" class="bg-[#0d111a] border-t border-slate-800/70">
+            <div id="subFilterButtons" class="max-w-7xl mx-auto px-4 py-2 flex items-center gap-2 overflow-x-auto text-xs">
+                <!-- Diisi otomatis oleh JavaScript sesuai tab aktif -->
+            </div>
+        </div>
+    </nav>
+
+    <!-- Konten Utama -->
+    <main class="max-w-7xl mx-auto px-4 py-6 flex-grow w-full">
+        
+        <!-- Area Pemutar Video -->
+        <section id="playerSection" class="hidden mb-8 bg-[#111622] p-4 rounded-xl border border-slate-800">
+            <div class="flex justify-between items-center mb-3">
+                <h2 id="playerTitle" class="text-lg font-bold text-indigo-400">Memutar Episode...</h2>
+                <button onclick="closePlayer()" class="text-xs bg-red-600/20 text-red-400 border border-red-500/30 px-3 py-1 rounded hover:bg-red-600 hover:text-white transition">
+                    Tutup Player
+                </button>
+            </div>
+            <div id="playerContainer" class="aspect-video w-full bg-black rounded-lg overflow-hidden relative flex items-center justify-center">
+                <iframe id="videoFrame" src="" class="w-full h-full border-0" allowfullscreen></iframe>
+            </div>
+            <div id="serverList" class="mt-3 flex flex-wrap gap-2"></div>
+        </section>
+
+        <!-- Area Detail Anime & Daftar Episode -->
+        <section id="detailSection" class="hidden mb-8 bg-[#111622] p-6 rounded-xl border border-slate-800">
+            <button onclick="backToGrid()" class="mb-4 text-sm text-indigo-400 hover:underline flex items-center gap-1">
+                &larr; Kembali ke Daftar
+            </button>
+            <div id="detailContent" class="flex flex-col md:flex-row gap-6"></div>
+            <div class="mt-6">
+                <h3 class="text-lg font-bold mb-3 border-b border-slate-800 pb-2">Daftar Episode</h3>
+                <div id="episodeList" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-80 overflow-y-auto pr-1"></div>
+            </div>
         </section>
 
         <!-- Judul Bagian & Info Total -->
         <div id="gridHeader" class="flex flex-wrap items-center justify-between gap-2 mb-5">
             <div>
-                <h1 id="sectionTitle" class="text-xl font-bold border-l-4 border-indigo-500 pl-3">Katalog Anime</h1>
+                <h1 id="sectionTitle" class="text-xl font-bold border-l-4 border-indigo-500 pl-3">Anime Baru Upload</h1>
                 <p id="totalInfo" class="text-xs text-slate-400 pl-4 mt-0.5"></p>
             </div>
             <span id="loadingBadge" class="text-xs bg-indigo-500/20 text-indigo-300 px-3 py-1 rounded-full animate-pulse hidden">
@@ -119,70 +206,69 @@
         const subFilterButtons = document.getElementById('subFilterButtons');
 
         let currentTab = 'anime';
-        let currentBaseEndpoint = 'anime/filter?type=anime';
-        let currentLabel = 'Anime Terbaru';
+        let currentBaseEndpoint = 'anime/latest';
+        let currentLabel = 'Anime Baru Upload';
+        let currentClientFilter = 'animeOnly'; // 'animeOnly' | 'donghuaOnly' | null
         let currentPage = 1;
         let isDetailOpen = false;
         const perPage = 40;
 
         // Konfigurasi Sub-Filter Khusus per Kategori Tab
+        // clientFilter memastikan endpoint 'anime/latest' benar-benar baru upload dan terpisah antara Anime & Donghua
         const tabConfig = {
             anime: {
-                defaultEndpoint: 'anime/filter?type=anime',
-                defaultLabel: 'Anime Terbaru',
+                defaultIndex: 0,
                 filters: [
-                    { label: 'Anime Terbaru', endpoint: 'anime/filter?type=anime' },
-                    { label: 'Anime Ongoing', endpoint: 'anime/filter?type=anime&status=ongoing' },
-                    { label: 'Anime Tamat', endpoint: 'anime/filter?type=anime&status=completed' },
-                    { label: 'Anime Populer', endpoint: 'anime/filter?type=anime&sort=popularity' }
+                    { label: 'Baru Upload', endpoint: 'anime/latest', clientFilter: 'animeOnly' },
+                    { label: 'Anime Ongoing', endpoint: 'anime/filter?type=anime&status=ongoing', clientFilter: null },
+                    { label: 'Anime Tamat', endpoint: 'anime/filter?type=anime&status=completed', clientFilter: null },
+                    { label: 'Anime Populer', endpoint: 'anime/filter?type=anime&sort=popularity', clientFilter: null }
                 ]
             },
             donghua: {
-                defaultEndpoint: 'anime/donghua',
-                defaultLabel: 'Donghua Terbaru',
+                defaultIndex: 0,
                 filters: [
-                    { label: 'Donghua Terbaru', endpoint: 'anime/donghua' },
-                    { label: 'Donghua Ongoing', endpoint: 'anime/filter?type=donghua&status=ongoing' },
-                    { label: 'Donghua Tamat', endpoint: 'anime/filter?type=donghua&status=completed' },
-                    { label: 'Donghua Populer', endpoint: 'anime/filter?type=donghua&sort=popularity' }
+                    { label: 'Baru Upload', endpoint: 'anime/latest', clientFilter: 'donghuaOnly' },
+                    { label: 'Donghua Ongoing', endpoint: 'anime/filter?type=donghua&status=ongoing', clientFilter: null },
+                    { label: 'Donghua Tamat', endpoint: 'anime/filter?type=donghua&status=completed', clientFilter: null },
+                    { label: 'Semua Donghua', endpoint: 'anime/donghua', clientFilter: null }
                 ]
             },
             movies: {
-                defaultEndpoint: 'anime/movies',
-                defaultLabel: 'Semua Movie',
+                defaultIndex: 0,
                 filters: [
-                    { label: 'Semua Movie', endpoint: 'anime/movies' },
-                    { label: 'Anime Movie', endpoint: 'anime/filter?type=movie&origin=JP' },
-                    { label: 'Donghua Movie', endpoint: 'anime/filter?type=movie&origin=CN' },
-                    { label: 'Movie Tamat', endpoint: 'anime/filter?type=movie&status=completed' }
+                    { label: 'Semua Movie', endpoint: 'anime/movies', clientFilter: null },
+                    { label: 'Anime Movie', endpoint: 'anime/filter?type=movie&origin=JP', clientFilter: null },
+                    { label: 'Donghua Movie', endpoint: 'anime/filter?type=movie&origin=CN', clientFilter: null },
+                    { label: 'Movie Tamat', endpoint: 'anime/filter?type=movie&status=completed', clientFilter: null }
                 ]
             },
             all: {
-                defaultEndpoint: 'anime/filter',
-                defaultLabel: 'Semua Katalog Terbaru',
+                defaultIndex: 0,
                 filters: [
-                    { label: 'Semua Terbaru', endpoint: 'anime/filter' },
-                    { label: 'Semua Ongoing', endpoint: 'anime/filter?status=ongoing' },
-                    { label: 'Semua Tamat', endpoint: 'anime/filter?status=completed' },
-                    { label: 'Semua Populer', endpoint: 'anime/popular?period=all' }
+                    { label: 'Baru Upload (Semua)', endpoint: 'anime/latest', clientFilter: 'sortLatest' },
+                    { label: 'Semua Ongoing', endpoint: 'anime/filter?status=ongoing', clientFilter: null },
+                    { label: 'Semua Tamat', endpoint: 'anime/filter?status=completed', clientFilter: null },
+                    { label: 'Semua Populer', endpoint: 'anime/popular?period=all', clientFilter: null }
                 ]
             }
         };
 
-        const fallbackPoster = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='420' viewBox='0 0 300 420'%3E%3Crect fill='%23161d2e' width='300' height='420'/%3E%3Ctext fill='%2364748b' font-family='sans-serif' font-size='18' font-weight='bold' x='50%25' y='50%25' text-anchor='middle' dominant-baseline='middle'%3EDEVILANIME%3C/text%3E%3C/svg%3E";
+        const fallbackPoster = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)' width='300' height='420' viewBox='0 0 300 420'%3E%3Crect fill='%23161d2e' width='300' height='420'/%3E%3Ctext fill='%2364748b' font-family='sans-serif' font-size='18' font-weight='bold' x='50%25' y='50%25' text-anchor='middle' dominant-baseline='middle'%3EDEVILANIME%3C/text%3E%3C/svg%3E";
 
-        function renderSubFilters(tabKey, activeEndpoint) {
+        function renderSubFilters(tabKey, activeIndex) {
             const config = tabConfig[tabKey] || tabConfig.anime;
-            subFilterButtons.innerHTML = `<span class="text-slate-500 mr-1 whitespace-nowrap">Filter ${tabKey.charAt(0).toUpperCase() + tabKey.slice(1)}:</span>`;
+            const titlePrefix = tabKey === 'all' ? 'Katalog' : tabKey.charAt(0).toUpperCase() + tabKey.slice(1);
+            subFilterButtons.innerHTML = `<span class="text-slate-500 mr-1 whitespace-nowrap">Filter ${titlePrefix}:</span>`;
             
-            config.filters.forEach(f => {
+            config.filters.forEach((f, idx) => {
                 const btn = document.createElement('button');
-                const isActive = f.endpoint === activeEndpoint;
+                const isActive = idx === activeIndex;
                 btn.className = isActive
                     ? 'bg-indigo-600 text-white font-semibold px-3 py-1 rounded-full whitespace-nowrap transition'
                     : 'bg-slate-800/80 hover:bg-indigo-600 text-slate-300 hover:text-white px-3 py-1 rounded-full whitespace-nowrap transition';
                 btn.textContent = f.label;
-                btn.onclick = () => applySubFilter(f.endpoint, f.label);
+                btn.onclick = () => applySubFilter(idx);
                 subFilterButtons.appendChild(btn);
             });
         }
@@ -201,8 +287,33 @@
             }
         }
 
-        function renderGrid(items, rawResponse) {
+        function filterAndSortItems(items) {
+            if (!Array.isArray(items)) return [];
+            let result = [...items];
+
+            // Pisahkan murni Anime vs Donghua pada feed rilis terbaru
+            if (currentClientFilter === 'animeOnly') {
+                result = result.filter(item => item.origin !== 'CN' && item.category !== 'donghua');
+            } else if (currentClientFilter === 'donghuaOnly') {
+                result = result.filter(item => item.origin === 'CN' || item.category === 'donghua');
+            }
+
+            // Pastikan urutan yang benar-benar paling baru upload berada di paling atas
+            if (currentClientFilter) {
+                result.sort((a, b) => {
+                    const timeA = a.updated_at ? new Date(a.updated_at).getTime() : 0;
+                    const timeB = b.updated_at ? new Date(b.updated_at).getTime() : 0;
+                    return timeB - timeA;
+                });
+            }
+
+            return result;
+        }
+
+        function renderGrid(rawItems, rawResponse) {
             animeGrid.innerHTML = '';
+            const items = filterAndSortItems(rawItems);
+
             if (!items || items.length === 0) {
                 animeGrid.innerHTML = '<p class="col-span-full text-center text-slate-400 py-10">Tidak ada data di halaman ini.</p>';
                 totalInfo.textContent = `Halaman ${currentPage} (Kosong)`;
@@ -218,6 +329,7 @@
                 const isDonghua = item.origin === 'CN' || item.category === 'donghua';
                 const categoryLabel = isDonghua ? 'Donghua' : (item.type === 'Movie' ? 'Movie' : 'Anime');
                 const badgeColor = isDonghua ? 'bg-amber-600/90 text-white' : 'bg-slate-900/90 text-slate-200';
+                const uploadTime = item.uploaded_ago ? `• ${item.uploaded_ago}` : '';
 
                 const card = document.createElement('div');
                 card.className = 'bg-[#111622] rounded-lg overflow-hidden border border-slate-800/80 cursor-pointer card-hover transition flex flex-col';
@@ -236,7 +348,7 @@
                     </div>
                     <div class="p-3 flex-grow flex flex-col justify-between">
                         <h3 class="text-sm font-semibold line-clamp-2 text-slate-100 hover:text-indigo-400 transition">${title}</h3>
-                        <p class="text-[11px] text-slate-500 mt-1">${item.type || 'Series'} &bull; ${item.uploaded_ago || item.status || 'Sub Indo'}</p>
+                        <p class="text-[11px] text-emerald-400/90 mt-1">${item.status || 'Series'} ${uploadTime}</p>
                     </div>
                 `;
                 animeGrid.appendChild(card);
@@ -255,14 +367,14 @@
             const pag = (res && (res.pagination || res.meta)) || {};
             const totalPages = pag.total_pages || pag.totalPages || pag.last_page || null;
             const totalItems = pag.total_items || pag.totalItems || pag.total || null;
-            const hasNext = totalPages ? (currentPage < totalPages) : (itemCount >= perPage || itemCount > 0);
+            const hasNext = totalPages ? (currentPage < totalPages) : (itemCount > 0);
 
-            totalInfo.textContent = totalItems 
+            totalInfo.textContent = (totalItems && !currentClientFilter)
                 ? `Halaman ${currentPage}${totalPages ? ' dari ' + totalPages : ''} • Menampilkan ${itemCount} dari ${totalItems} judul`
-                : `Halaman ${currentPage} • Menampilkan ${itemCount} judul`;
+                : `Halaman ${currentPage}${totalPages ? ' dari ' + totalPages : ''} • Menampilkan ${itemCount} judul`;
 
             document.getElementById('prevPageBtn').disabled = currentPage <= 1;
-            document.getElementById('nextPageBtn').disabled = !hasNext || itemCount === 0;
+            document.getElementById('nextPageBtn').disabled = !hasNext;
 
             const pageNumbersContainer = document.getElementById('pageNumbers');
             pageNumbersContainer.innerHTML = '';
@@ -290,7 +402,9 @@
             backToGrid();
             sectionTitle.textContent = currentLabel;
             const separator = currentBaseEndpoint.includes('?') ? '&' : '?';
-            const fullUrl = `${currentBaseEndpoint}${separator}page=${currentPage}&per_page=${perPage}`;
+            // Ambil lebih banyak item saat mode filter klien agar daftar tetap penuh
+            const fetchLimit = currentClientFilter ? 50 : perPage;
+            const fullUrl = `${currentBaseEndpoint}${separator}page=${currentPage}&per_page=${fetchLimit}`;
             
             const res = await fetchAPI(fullUrl);
             if (!res) return;
@@ -308,19 +422,20 @@
             if (activeEl) activeEl.classList.add('text-indigo-400', 'font-bold');
 
             const config = tabConfig[tabName] || tabConfig.anime;
-            currentBaseEndpoint = config.defaultEndpoint;
-            currentLabel = config.defaultLabel;
-            currentPage = 1;
-
-            renderSubFilters(currentTab, currentBaseEndpoint);
-            fetchPageData();
+            applySubFilter(config.defaultIndex);
         }
 
-        function applySubFilter(endpoint, label) {
-            currentBaseEndpoint = endpoint;
-            currentLabel = label;
+        function applySubFilter(filterIndex) {
+            const config = tabConfig[currentTab] || tabConfig.anime;
+            const selected = config.filters[filterIndex] || config.filters[0];
+            const tabTitle = currentTab === 'all' ? '' : (currentTab.charAt(0).toUpperCase() + currentTab.slice(1) + ' - ');
+
+            currentBaseEndpoint = selected.endpoint;
+            currentLabel = `${tabTitle}${selected.label}`;
+            currentClientFilter = selected.clientFilter;
             currentPage = 1;
-            renderSubFilters(currentTab, endpoint);
+
+            renderSubFilters(currentTab, filterIndex);
             fetchPageData();
         }
 
@@ -341,6 +456,7 @@
             if (!q) return;
             currentBaseEndpoint = `anime/search?q=${encodeURIComponent(q)}`;
             currentLabel = `Hasil Pencarian: "${q}"`;
+            currentClientFilter = null;
             currentPage = 1;
             fetchPageData();
         }
