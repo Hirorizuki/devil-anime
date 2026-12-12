@@ -21,17 +21,18 @@
                 DEVIL<span class="text-white">ANIME</span>
             </a>
 
-            <!-- Menu Navigasi -->
-            <div class="flex flex-wrap items-center gap-4 text-sm font-medium">
+            <!-- Menu Navigasi Atas -->
+            <div class="flex flex-wrap items-center gap-3 sm:gap-5 text-sm font-medium">
+                <button onclick="loadCategory('anime/latest?page=1&per_page=20', 'Katalog Anime Terbaru')" class="hover:text-indigo-400 transition">Anime</button>
                 <button onclick="loadCategory('anime/ongoing?page=1&per_page=20', 'Anime Ongoing')" class="hover:text-indigo-400 transition">Ongoing</button>
                 <button onclick="loadCategory('anime/completed?page=1&per_page=20', 'Anime Tamat')" class="hover:text-indigo-400 transition">Completed</button>
-                <button onclick="loadCategory('anime/donghua?page=1&per_page=20', 'Donghua')" class="hover:text-indigo-400 transition">Donghua</button>
+                <button onclick="loadCategory('anime/donghua?page=1&per_page=20', 'Katalog Donghua')" class="hover:text-indigo-400 transition">Donghua</button>
                 <button onclick="loadCategory('anime/movies?page=1&per_page=20', 'Anime Movie')" class="hover:text-indigo-400 transition">Movies</button>
             </div>
 
             <!-- Form Pencarian -->
             <form onsubmit="handleSearch(event)" class="flex w-full sm:w-auto">
-                <input type="text" id="searchInput" placeholder="Cari judul anime..." 
+                <input type="text" id="searchInput" placeholder="Cari judul anime / donghua..." 
                     class="bg-[#1a2234] text-sm text-white px-4 py-2 rounded-l-lg border border-slate-700 focus:outline-none focus:border-indigo-500 w-full sm:w-64">
                 <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-r-lg text-sm font-semibold transition">
                     Cari
@@ -60,7 +61,7 @@
         <!-- Area Detail Anime & Daftar Episode -->
         <section id="detailSection" class="hidden mb-8 bg-[#111622] p-6 rounded-xl border border-slate-800">
             <button onclick="backToGrid()" class="mb-4 text-sm text-indigo-400 hover:underline flex items-center gap-1">
-                &larr; Kembali ke Daftar Anime
+                &larr; Kembali ke Daftar
             </button>
             <div id="detailContent" class="flex flex-col md:flex-row gap-6"></div>
             <div class="mt-6">
@@ -111,7 +112,7 @@
         function renderGrid(items) {
             animeGrid.innerHTML = '';
             if (!items || items.length === 0) {
-                animeGrid.innerHTML = '<p class="col-span-full text-center text-slate-400 py-10">Tidak ada anime ditemukan.</p>';
+                animeGrid.innerHTML = '<p class="col-span-full text-center text-slate-400 py-10">Tidak ada data ditemukan.</p>';
                 return;
             }
 
@@ -120,6 +121,7 @@
                 const poster = item.poster || item.thumb || item.image || 'https://via.placeholder.com/300x420?text=No+Image';
                 const epText = item.current_episode ? `Ep ${item.current_episode}` : (item.status || 'Sub Indo');
                 const rating = item.rating ? `★ ${item.rating}` : '';
+                const categoryLabel = item.origin === 'CN' ? 'Donghua' : (item.type === 'Movie' ? 'Movie' : 'Anime');
 
                 const card = document.createElement('div');
                 card.className = 'bg-[#111622] rounded-lg overflow-hidden border border-slate-800/80 cursor-pointer card-hover transition flex flex-col';
@@ -132,6 +134,9 @@
                             ${epText}
                         </span>
                         ${rating ? `<span class="absolute top-2 right-2 bg-black/75 text-amber-400 text-[11px] font-bold px-2 py-0.5 rounded">${rating}</span>` : ''}
+                        <span class="absolute bottom-2 left-2 bg-slate-900/90 text-slate-200 text-[10px] font-medium px-2 py-0.5 rounded border border-slate-700">
+                            ${categoryLabel}
+                        </span>
                     </div>
                     <div class="p-3 flex-grow flex flex-col justify-between">
                         <h3 class="text-sm font-semibold line-clamp-2 text-slate-100 hover:text-indigo-400 transition">${title}</h3>
