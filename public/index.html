@@ -21,7 +21,7 @@
                 DEVIL<span class="text-white">ANIME</span>
             </a>
 
-            <!-- Menu Utama (Terpisah Murni) -->
+            <!-- Menu Utama -->
             <div class="flex flex-wrap items-center gap-3 sm:gap-5 text-sm font-medium">
                 <button onclick="selectTab('anime')" id="tab-anime" class="hover:text-indigo-400 transition">Anime</button>
                 <button onclick="selectTab('donghua')" id="tab-donghua" class="hover:text-indigo-400 transition">Donghua</button>
@@ -39,98 +39,9 @@
             </form>
         </div>
 
-        <!-- Sub-Filter Dinamis Sesuai Kategori Tab -->
+        <!-- Sub-Filter Dinamis -->
         <div id="subFilterBar" class="bg-[#0d111a] border-t border-slate-800/70">
-            <div id="subFilterButtons" class="max-w-7xl mx-auto px-4 py-2 flex items-center gap-2 overflow-x-auto text-xs">
-                <!-- Diisi otomatis oleh JavaScript sesuai tab aktif -->
-            </div>
-        </div>
-    </nav>
-
-    <!-- Konten Utama -->
-    <main class="max-w-7xl mx-auto px-4 py-6 flex-grow w-full">
-        
-        <!-- Area Pemutar Video -->
-        <section id="playerSection" class="hidden mb-8 bg-[#111622] p-4 rounded-xl border border-slate-800">
-            <div class="flex justify-between items-center mb-3">
-                <h2 id="playerTitle" class="text-lg font-bold text-indigo-400">Memutar Episode...</h2>
-                <button onclick="closePlayer()" class="text-xs bg-red-600/20 text-red-400 border border-red-500/30 px-3 py-1 rounded hover:bg-red-600 hover:text-white transition">
-                    Tutup Player
-                </button>
-            </div>
-            <div id="playerContainer" class="aspect-video w-full bg-black rounded-lg overflow-hidden relative flex items-center justify-center">
-                <iframe id="videoFrame" src="" class="w-full h-full border-0" allowfullscreen></iframe>
-            </div>
-            <div id="serverList" class="mt-3 flex flex-wrap gap-2"></div>
-        </section>
-
-        <!-- Area Detail Anime & Daftar Episode -->
-        <section id="detailSection" class="hidden mb-8 bg-[#111622] p-6 rounded-xl border border-slate-800">
-            <button onclick="backToGrid()" class="mb-4 text-sm text-indigo-400 hover:underline flex items-center gap-1">
-                &larr; Kembali ke Daftar
-            </button>
-            <div id="detailContent" class="flex flex-col md:flex-row gap-6"></div>
-            <div class="mt-6">
-                <h3 class="text-lg font-bold mb-3 border-b border-slate-800 pb-2">Daftar Episode</h3>
-                <div id="episodeList" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-80 overflow-y-auto pr-1"></div>
-            </div>
-Masalahnya karena endpoint `/anime/filter` dari server mengurutkan data secara abjad/default, bukan berdasarkan episode yang **baru saja di-upload** (`updated_at`). Sementara itu, endpoint khusus rilis terbaru dari API (`/anime/latest` dan `/anime/ongoing`) menggabungkan Anime dan Donghua.
-
-Untuk mengatasinya agar **yang benar-benar baru di-upload selalu tampil paling atas** sekaligus **tetap terpisah murni** antara Anime dan Donghua:
-1. Untuk tombol **Baru Upload (Terbaru)**, kita ambil dari endpoint rilis terbaru (`anime/latest`), lalu di sisi frontend otomatis disaring ketat (`origin !== 'CN'` untuk tab **Anime**, dan `origin === 'CN'` untuk tab **Donghua**), kemudian diurutkan langsung berdasarkan `updated_at` paling baru.
-2. Untuk tombol **Ongoing**, **Tamat**, dan **Populer**, tetap menggunakan endpoint `/anime/filter` yang mendukung ratusan halaman penuh.
-
-### Update `public/index.html` (Full HTML)
-
-Salin seluruh kode di bawah ini -> tempelkan ke file **`public/index.html`** di GitHub kamu -> ketuk **Commit changes**:
-
-```html
-<!DOCTYPE html>
-<html lang="id" class="dark">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DevilAnime - Nonton Anime & Donghua Sub Indo</title>
-    <script src="[https://cdn.tailwindcss.com](https://cdn.tailwindcss.com)"></script>
-    <style>
-        body { background-color: #0b0e14; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; }
-        .card-hover:hover img { transform: scale(1.05); }
-        ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
-    </style>
-</head>
-<body class="min-h-screen flex flex-col">
-
-    <!-- Navbar -->
-    <nav class="bg-[#111622] border-b border-slate-800 sticky top-0 z-50">
-        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
-            <a href="#" onclick="loadHome()" class="text-2xl font-bold text-indigo-500 tracking-wide">
-                DEVIL<span class="text-white">ANIME</span>
-            </a>
-
-            <!-- Menu Utama (Terpisah Murni) -->
-            <div class="flex flex-wrap items-center gap-3 sm:gap-5 text-sm font-medium">
-                <button onclick="selectTab('anime')" id="tab-anime" class="hover:text-indigo-400 transition">Anime</button>
-                <button onclick="selectTab('donghua')" id="tab-donghua" class="hover:text-indigo-400 transition">Donghua</button>
-                <button onclick="selectTab('movies')" id="tab-movies" class="hover:text-indigo-400 transition">Movies</button>
-                <button onclick="selectTab('all')" id="tab-all" class="hover:text-indigo-400 transition">Semua Katalog</button>
-            </div>
-
-            <!-- Form Pencarian -->
-            <form onsubmit="handleSearch(event)" class="flex w-full sm:w-auto">
-                <input type="text" id="searchInput" placeholder="Cari judul anime / donghua..." 
-                    class="bg-[#1a2234] text-sm text-white px-4 py-2 rounded-l-lg border border-slate-700 focus:outline-none focus:border-indigo-500 w-full sm:w-64">
-                <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-r-lg text-sm font-semibold transition">
-                    Cari
-                </button>
-            </form>
-        </div>
-
-        <!-- Sub-Filter Dinamis Sesuai Kategori Tab -->
-        <div id="subFilterBar" class="bg-[#0d111a] border-t border-slate-800/70">
-            <div id="subFilterButtons" class="max-w-7xl mx-auto px-4 py-2 flex items-center gap-2 overflow-x-auto text-xs">
-                <!-- Diisi otomatis oleh JavaScript sesuai tab aktif -->
-            </div>
+            <div id="subFilterButtons" class="max-w-7xl mx-auto px-4 py-2 flex items-center gap-2 overflow-x-auto text-xs"></div>
         </div>
     </nav>
 
@@ -177,7 +88,7 @@ Salin seluruh kode di bawah ini -> tempelkan ke file **`public/index.html`** di 
         <!-- Grid Kartu Anime -->
         <div id="animeGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
 
-        <!-- Kontrol Halaman (Pagination Permanen) -->
+        <!-- Kontrol Halaman (Pagination) -->
         <div id="paginationControls" class="mt-8 flex flex-wrap items-center justify-center gap-2">
             <button id="prevPageBtn" onclick="changePage(-1)" class="bg-[#1a2234] hover:bg-indigo-600 disabled:opacity-40 disabled:pointer-events-none text-white text-xs sm:text-sm px-3 py-2 rounded-lg border border-slate-700 transition">
                 &larr; Prev
@@ -208,13 +119,11 @@ Salin seluruh kode di bawah ini -> tempelkan ke file **`public/index.html`** di 
         let currentTab = 'anime';
         let currentBaseEndpoint = 'anime/latest';
         let currentLabel = 'Anime Baru Upload';
-        let currentClientFilter = 'animeOnly'; // 'animeOnly' | 'donghuaOnly' | null
+        let currentClientFilter = 'animeOnly';
         let currentPage = 1;
         let isDetailOpen = false;
         const perPage = 40;
 
-        // Konfigurasi Sub-Filter Khusus per Kategori Tab
-        // clientFilter memastikan endpoint 'anime/latest' benar-benar baru upload dan terpisah antara Anime & Donghua
         const tabConfig = {
             anime: {
                 defaultIndex: 0,
@@ -254,7 +163,7 @@ Salin seluruh kode di bawah ini -> tempelkan ke file **`public/index.html`** di 
             }
         };
 
-        const fallbackPoster = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='[http://www.w3.org/2000/svg](http://www.w3.org/2000/svg)' width='300' height='420' viewBox='0 0 300 420'%3E%3Crect fill='%23161d2e' width='300' height='420'/%3E%3Ctext fill='%2364748b' font-family='sans-serif' font-size='18' font-weight='bold' x='50%25' y='50%25' text-anchor='middle' dominant-baseline='middle'%3EDEVILANIME%3C/text%3E%3C/svg%3E";
+        const fallbackPoster = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='420' viewBox='0 0 300 420'%3E%3Crect fill='%23161d2e' width='300' height='420'/%3E%3Ctext fill='%2364748b' font-family='sans-serif' font-size='18' font-weight='bold' x='50%25' y='50%25' text-anchor='middle' dominant-baseline='middle'%3EDEVILANIME%3C/text%3E%3C/svg%3E";
 
         function renderSubFilters(tabKey, activeIndex) {
             const config = tabConfig[tabKey] || tabConfig.anime;
@@ -291,14 +200,12 @@ Salin seluruh kode di bawah ini -> tempelkan ke file **`public/index.html`** di 
             if (!Array.isArray(items)) return [];
             let result = [...items];
 
-            // Pisahkan murni Anime vs Donghua pada feed rilis terbaru
             if (currentClientFilter === 'animeOnly') {
                 result = result.filter(item => item.origin !== 'CN' && item.category !== 'donghua');
             } else if (currentClientFilter === 'donghuaOnly') {
                 result = result.filter(item => item.origin === 'CN' || item.category === 'donghua');
             }
 
-            // Pastikan urutan yang benar-benar paling baru upload berada di paling atas
             if (currentClientFilter) {
                 result.sort((a, b) => {
                     const timeA = a.updated_at ? new Date(a.updated_at).getTime() : 0;
@@ -402,7 +309,6 @@ Salin seluruh kode di bawah ini -> tempelkan ke file **`public/index.html`** di 
             backToGrid();
             sectionTitle.textContent = currentLabel;
             const separator = currentBaseEndpoint.includes('?') ? '&' : '?';
-            // Ambil lebih banyak item saat mode filter klien agar daftar tetap penuh
             const fetchLimit = currentClientFilter ? 50 : perPage;
             const fullUrl = `${currentBaseEndpoint}${separator}page=${currentPage}&per_page=${fetchLimit}`;
             
