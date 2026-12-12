@@ -23,10 +23,10 @@
 
             <!-- Menu Utama (Terpisah Murni) -->
             <div class="flex flex-wrap items-center gap-3 sm:gap-5 text-sm font-medium">
-                <button onclick="selectTab('anime', 'anime/filter?type=anime', 'Katalog Anime')" id="tab-anime" class="hover:text-indigo-400 transition">Anime</button>
-                <button onclick="selectTab('donghua', 'anime/donghua', 'Katalog Donghua')" id="tab-donghua" class="hover:text-indigo-400 transition">Donghua</button>
-                <button onclick="selectTab('movies', 'anime/movies', 'Anime & Donghua Movie')" id="tab-movies" class="hover:text-indigo-400 transition">Movies</button>
-                <button onclick="selectTab('all', 'anime/list', 'Semua Katalog Lengkap (A-Z)')" id="tab-all" class="hover:text-indigo-400 transition">Semua Katalog</button>
+                <button onclick="selectTab('anime')" id="tab-anime" class="hover:text-indigo-400 transition">Anime</button>
+                <button onclick="selectTab('donghua')" id="tab-donghua" class="hover:text-indigo-400 transition">Donghua</button>
+                <button onclick="selectTab('movies')" id="tab-movies" class="hover:text-indigo-400 transition">Movies</button>
+                <button onclick="selectTab('all')" id="tab-all" class="hover:text-indigo-400 transition">Semua Katalog</button>
             </div>
 
             <!-- Form Pencarian -->
@@ -39,15 +39,10 @@
             </form>
         </div>
 
-        <!-- Sub-Filter Cepat -->
+        <!-- Sub-Filter Dinamis Sesuai Kategori Tab -->
         <div id="subFilterBar" class="bg-[#0d111a] border-t border-slate-800/70">
-            <div class="max-w-7xl mx-auto px-4 py-2 flex items-center gap-2 overflow-x-auto text-xs">
-                <span class="text-slate-500 mr-1">Filter:</span>
-                <button onclick="applySubFilter('anime/filter?type=anime', 'Anime Terbaru')" class="bg-slate-800/80 hover:bg-indigo-600 px-3 py-1 rounded-full whitespace-nowrap transition">Anime Terbaru</button>
-                <button onclick="applySubFilter('anime/filter?type=anime&status=ongoing', 'Anime Ongoing')" class="bg-slate-800/80 hover:bg-indigo-600 px-3 py-1 rounded-full whitespace-nowrap transition">Anime Ongoing</button>
-                <button onclick="applySubFilter('anime/filter?type=anime&status=completed', 'Anime Tamat')" class="bg-slate-800/80 hover:bg-indigo-600 px-3 py-1 rounded-full whitespace-nowrap transition">Anime Tamat</button>
-                <button onclick="applySubFilter('anime/popular?period=all', 'Terpopuler')" class="bg-slate-800/80 hover:bg-indigo-600 px-3 py-1 rounded-full whitespace-nowrap transition">Terpopuler</button>
-                <button onclick="applySubFilter('anime/donghua', 'Donghua')" class="bg-slate-800/80 hover:bg-indigo-600 px-3 py-1 rounded-full whitespace-nowrap transition">Donghua</button>
+            <div id="subFilterButtons" class="max-w-7xl mx-auto px-4 py-2 flex items-center gap-2 overflow-x-auto text-xs">
+                <!-- Diisi otomatis oleh JavaScript sesuai tab aktif -->
             </div>
         </div>
     </nav>
@@ -121,12 +116,76 @@
         const detailSection = document.getElementById('detailSection');
         const playerSection = document.getElementById('playerSection');
         const paginationControls = document.getElementById('paginationControls');
+        const subFilterButtons = document.getElementById('subFilterButtons');
 
+        let currentTab = 'anime';
         let currentBaseEndpoint = 'anime/filter?type=anime';
-        let currentLabel = 'Katalog Anime';
+        let currentLabel = 'Anime Terbaru';
         let currentPage = 1;
         let isDetailOpen = false;
         const perPage = 40;
+
+        // Konfigurasi Sub-Filter Khusus per Kategori Tab
+        const tabConfig = {
+            anime: {
+                defaultEndpoint: 'anime/filter?type=anime',
+                defaultLabel: 'Anime Terbaru',
+                filters: [
+                    { label: 'Anime Terbaru', endpoint: 'anime/filter?type=anime' },
+                    { label: 'Anime Ongoing', endpoint: 'anime/filter?type=anime&status=ongoing' },
+                    { label: 'Anime Tamat', endpoint: 'anime/filter?type=anime&status=completed' },
+                    { label: 'Anime Populer', endpoint: 'anime/filter?type=anime&sort=popularity' }
+                ]
+            },
+            donghua: {
+                defaultEndpoint: 'anime/donghua',
+                defaultLabel: 'Donghua Terbaru',
+                filters: [
+                    { label: 'Donghua Terbaru', endpoint: 'anime/donghua' },
+                    { label: 'Donghua Ongoing', endpoint: 'anime/filter?type=donghua&status=ongoing' },
+                    { label: 'Donghua Tamat', endpoint: 'anime/filter?type=donghua&status=completed' },
+                    { label: 'Donghua Populer', endpoint: 'anime/filter?type=donghua&sort=popularity' }
+                ]
+            },
+            movies: {
+                defaultEndpoint: 'anime/movies',
+                defaultLabel: 'Semua Movie',
+                filters: [
+                    { label: 'Semua Movie', endpoint: 'anime/movies' },
+                    { label: 'Anime Movie', endpoint: 'anime/filter?type=movie&origin=JP' },
+                    { label: 'Donghua Movie', endpoint: 'anime/filter?type=movie&origin=CN' },
+                    { label: 'Movie Tamat', endpoint: 'anime/filter?type=movie&status=completed' }
+                ]
+            },
+            all: {
+                defaultEndpoint: 'anime/filter',
+                defaultLabel: 'Semua Katalog Terbaru',
+                filters: [
+                    { label: 'Semua Terbaru', endpoint: 'anime/filter' },
+                    { label: 'Semua Ongoing', endpoint: 'anime/filter?status=ongoing' },
+                    { label: 'Semua Tamat', endpoint: 'anime/filter?status=completed' },
+                    { label: 'Semua Populer', endpoint: 'anime/popular?period=all' }
+                ]
+            }
+        };
+
+        const fallbackPoster = "data:image/svg+xml;charset=UTF-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='420' viewBox='0 0 300 420'%3E%3Crect fill='%23161d2e' width='300' height='420'/%3E%3Ctext fill='%2364748b' font-family='sans-serif' font-size='18' font-weight='bold' x='50%25' y='50%25' text-anchor='middle' dominant-baseline='middle'%3EDEVILANIME%3C/text%3E%3C/svg%3E";
+
+        function renderSubFilters(tabKey, activeEndpoint) {
+            const config = tabConfig[tabKey] || tabConfig.anime;
+            subFilterButtons.innerHTML = `<span class="text-slate-500 mr-1 whitespace-nowrap">Filter ${tabKey.charAt(0).toUpperCase() + tabKey.slice(1)}:</span>`;
+            
+            config.filters.forEach(f => {
+                const btn = document.createElement('button');
+                const isActive = f.endpoint === activeEndpoint;
+                btn.className = isActive
+                    ? 'bg-indigo-600 text-white font-semibold px-3 py-1 rounded-full whitespace-nowrap transition'
+                    : 'bg-slate-800/80 hover:bg-indigo-600 text-slate-300 hover:text-white px-3 py-1 rounded-full whitespace-nowrap transition';
+                btn.textContent = f.label;
+                btn.onclick = () => applySubFilter(f.endpoint, f.label);
+                subFilterButtons.appendChild(btn);
+            });
+        }
 
         async function fetchAPI(endpoint) {
             loadingBadge.classList.remove('hidden');
@@ -147,13 +206,13 @@
             if (!items || items.length === 0) {
                 animeGrid.innerHTML = '<p class="col-span-full text-center text-slate-400 py-10">Tidak ada data di halaman ini.</p>';
                 totalInfo.textContent = `Halaman ${currentPage} (Kosong)`;
-                updatePaginationUI(items ? items.length : 0, rawResponse);
+                updatePaginationUI(0, rawResponse);
                 return;
             }
 
             items.forEach(item => {
                 const title = item.title || item.name || 'Tanpa Judul';
-                const poster = item.poster || item.thumb || item.image || 'https://via.placeholder.com/300x420?text=No+Image';
+                const poster = item.poster || item.thumb || item.image || item.cover || fallbackPoster;
                 const epText = item.current_episode ? `Ep ${item.current_episode}` : (item.status || 'Sub Indo');
                 const rating = item.rating ? `★ ${item.rating}` : '';
                 const isDonghua = item.origin === 'CN' || item.category === 'donghua';
@@ -166,7 +225,7 @@
 
                 card.innerHTML = `
                     <div class="relative aspect-[3/4] overflow-hidden bg-slate-900">
-                        <img src="${poster}" alt="${title}" loading="lazy" class="w-full h-full object-cover transition duration-300">
+                        <img src="${poster}" alt="${title}" loading="lazy" onerror="this.onerror=null;this.src='${fallbackPoster}';" class="w-full h-full object-cover transition duration-300">
                         <span class="absolute top-2 left-2 bg-indigo-600/95 text-white text-[11px] font-semibold px-2 py-0.5 rounded shadow">
                             ${epText}
                         </span>
@@ -177,7 +236,7 @@
                     </div>
                     <div class="p-3 flex-grow flex flex-col justify-between">
                         <h3 class="text-sm font-semibold line-clamp-2 text-slate-100 hover:text-indigo-400 transition">${title}</h3>
-                        <p class="text-[11px] text-slate-500 mt-1">${item.type || ''} &bull; ${item.uploaded_ago || item.status || ''}</p>
+                        <p class="text-[11px] text-slate-500 mt-1">${item.type || 'Series'} &bull; ${item.uploaded_ago || item.status || 'Sub Indo'}</p>
                     </div>
                 `;
                 animeGrid.appendChild(card);
@@ -205,7 +264,6 @@
             document.getElementById('prevPageBtn').disabled = currentPage <= 1;
             document.getElementById('nextPageBtn').disabled = !hasNext || itemCount === 0;
 
-            // Buat tombol angka halaman (misal: 1, 2, 3, 4, 5)
             const pageNumbersContainer = document.getElementById('pageNumbers');
             pageNumbersContainer.innerHTML = '';
 
@@ -240,7 +298,8 @@
             renderGrid(list, res);
         }
 
-        function selectTab(tabName, endpoint, label) {
+        function selectTab(tabName) {
+            currentTab = tabName;
             ['anime', 'donghua', 'movies', 'all'].forEach(t => {
                 const el = document.getElementById(`tab-${t}`);
                 if (el) el.classList.remove('text-indigo-400', 'font-bold');
@@ -248,9 +307,12 @@
             const activeEl = document.getElementById(`tab-${tabName}`);
             if (activeEl) activeEl.classList.add('text-indigo-400', 'font-bold');
 
-            currentBaseEndpoint = endpoint;
-            currentLabel = label;
+            const config = tabConfig[tabName] || tabConfig.anime;
+            currentBaseEndpoint = config.defaultEndpoint;
+            currentLabel = config.defaultLabel;
             currentPage = 1;
+
+            renderSubFilters(currentTab, currentBaseEndpoint);
             fetchPageData();
         }
 
@@ -258,6 +320,7 @@
             currentBaseEndpoint = endpoint;
             currentLabel = label;
             currentPage = 1;
+            renderSubFilters(currentTab, endpoint);
             fetchPageData();
         }
 
@@ -293,13 +356,13 @@
             const data = (!isError && res.data) ? res.data : (isError ? item : res);
 
             const title = data.title || item.title;
-            const poster = data.poster || item.poster;
+            const poster = data.poster || item.poster || fallbackPoster;
             const synopsis = data.synopsis || data.description || data.sinopsis || 'Sinopsis belum tersedia.';
             const genres = Array.isArray(data.genres) ? data.genres.join(', ') : (item.genres ? item.genres.join(', ') : '-');
             const episodes = data.episodes || data.episode_list || data.episodeList || [];
 
             document.getElementById('detailContent').innerHTML = `
-                <img src="${poster}" class="w-44 h-64 object-cover rounded-lg shadow-lg mx-auto md:mx-0">
+                <img src="${poster}" onerror="this.onerror=null;this.src='${fallbackPoster}';" class="w-44 h-64 object-cover rounded-lg shadow-lg mx-auto md:mx-0">
                 <div class="flex-grow">
                     <h2 class="text-2xl font-bold text-white mb-2">${title}</h2>
                     <div class="flex flex-wrap gap-2 text-xs text-slate-300 mb-3">
@@ -405,7 +468,7 @@
 
         function loadHome() {
             closePlayer();
-            selectTab('anime', 'anime/filter?type=anime', 'Katalog Anime');
+            selectTab('anime');
         }
 
         loadHome();
