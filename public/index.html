@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OmnifyAnime - Nonton Anime Sub Indo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0b0e14; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; }
+        .card-hover:hover img { transform: scale(1.05); }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <nav class="bg-[#111622] border-b border-slate-800 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+            <a href="#" onclick="loadHome()" class="text-2xl font-bold text-indigo-500 tracking-wide">
+                OMNIFY<span class="text-white">ANIME</span>
+            </a>
+
+            <!-- Menu Navigasi -->
+            <div class="flex items-center gap-4 text-sm font-medium">
+                <button onclick="loadCategory('anime/ongoing', 'Anime Ongoing')" class="hover:text-indigo-400 transition">Ongoing</button>
+                <button onclick="loadCategory('anime/completed', 'Anime Tamat')" class="hover:text-indigo-400 transition">Completed</button>
+            </div>
+
+            <!-- Form Pencarian -->
+            <form onsubmit="handleSearch(event)" class="flex w-full sm:w-auto">
+                <input type="text" id="searchInput" placeholder="Cari judul anime..." 
+                    class="bg-[#1a2234] text-sm text-white px-4 py-2 rounded-l-lg border border-slate-700 focus:outline-none focus:border-indigo-500 w-full sm:w-64">
+                <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-r-lg text-sm font-semibold transition">
+                    Cari
+                </button>
+            </form>
+        </div>
+    </nav>
+
+    <!-- Konten Utama -->
+    <main class="max-w-7xl mx-auto px-4 py-6 flex-grow w-full">
+        
+        <!-- Area Pemutar Video -->
+        <section id="playerSection" class="hidden mb-8 bg-[#111622] p-4 rounded-xl border border-slate-800">
+            <div class="flex justify-between items-center mb-3">
+                <h2 id="playerTitle" class="text-lg font-bold text-indigo-400">Memutar Episode...</h2>
+                <button onclick="closePlayer()" class="text-xs bg-red-600/20 text-red-400 border border-red-500/30 px-3 py-1 rounded hover:bg-red-600 hover:text-white transition">
+                    Tutup Player
+                </button>
+            </div>
+            <div class="aspect-video w-full bg-black rounded-lg overflow-hidden relative">
+                <iframe id="videoFrame" src="" class="w-full h-full border-0" allowfullscreen></iframe>
+            </div>
+            <div id="serverList" class="mt-3 flex flex-wrap gap-2"></div>
+        </section>
+
+        <!-- Area Detail Anime & Daftar Episode -->
+        <section id="detailSection" class="hidden mb-8 bg-[#111622] p-6 rounded-xl border border-slate-800">
+            <button onclick="backToGrid()" class="mb-4 text-sm text-indigo-400 hover:underline flex items-center gap-1">
+                &larr; Kembali ke Daftar Anime
+            </button>
+            <div id="detailContent" class="flex flex-col md:flex-row gap-6"></div>
+            <div class="mt-6">
+                <h3 class="text-lg font-bold mb-3 border-b border-slate-800 pb-2">Daftar Episode</h3>
+                <div id="episodeList" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 max-h-80 overflow-y-auto pr-1"></div>
+            </div>
+        </section>
+
+        <!-- Judul Bagian & Loading -->
+        <div id="gridHeader" class="flex items-center justify-between mb-5">
+            <h1 id="sectionTitle" class="text-xl font-bold border-l-4 border-indigo-500 pl-3">Anime Ongoing Terbaru</h1>
+            <span id="loadingBadge" class="text-xs bg-indigo-500/20 text-indigo-300 px-3 py-1 rounded-full animate-pulse hidden">
+                Memuat data...
+            </span>
+        </div>
+
+        <!-- Grid Kartu Anime -->
+        <div id="animeGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"></div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-[#111622] border-t border-slate-800 py-4 text-center text-xs text-slate-500 mt-10">
+        OmnifyAnime Streaming Portal &bull; Powered by OmnifyLabs API
+    </footer>
+
+    <script>
+        const animeGrid = document.getElementById('animeGrid');
+        const sectionTitle = document.getElementById('sectionTitle');
+        const loadingBadge = document.getElementById('loadingBadge');
+        const detailSection = document.getElementById('detailSection');
+        const playerSection = document.getElementById('playerSection');
+
+        // Mengambil data lewat /api/proxy.js di Vercel
+        async function fetchAPI(endpoint) {
+            loadingBadge.classList.remove('hidden');
+            try {
+                const res = await fetch(`/api/${endpoint}`);
+                const json = await res.json();
+                loadingBadge.classList.add('hidden');
+                return json;
+            } catch (err) {
+                loadingBadge.classList.add('hidden');
+                alert('Gagal memuat data dari server.');
+                console.error(err);
+                return null;
+            }
+        }
+
+        // Render Daftar Kartu Anime
+        function renderGrid(items) {
+            animeGrid.innerHTML = '';
+            if (!items || items.length === 0) {
+                animeGrid.innerHTML = '<p class="col-span-full text-center text-slate-400 py-10">Tidak ada anime ditemukan.</p>';
+                return;
+            }
+
+            items.forEach(item => {
+                const title = item.title || item.name || item.judul || 'Tanpa Judul';
+                const poster = item.poster || item.thumb || item.image || item.cover || 'https://via.placeholder.com/300x420?text=No+Image';
+                const episode = item.episode || item.latest_episode || item.status || 'Sub Indo';
+                const slug = item.slug || item.id || item.anime_id || '';
+
+                const card = document.createElement('div');
+                card.className = 'bg-[#111622] rounded-lg overflow-hidden border border-slate-800/80 cursor-pointer card-hover transition flex flex-col';
+                card.onclick = () => loadDetail(slug, title, poster);
+
+                card.innerHTML = `
+                    <div class="relative aspect-[3/4] overflow-hidden bg-slate-900">
+                        <img src="${poster}" alt="${title}" loading="lazy" class="w-full h-full object-cover transition duration-300">
+                        <span class="absolute top-2 left-2 bg-indigo-600/90 text-white text-[11px] font-semibold px-2 py-0.5 rounded shadow">
+                            ${episode}
+                        </span>
+                    </div>
+                    <div class="p-3 flex-grow flex items-center">
+                        <h3 class="text-sm font-semibold line-clamp-2 text-slate-100 hover:text-indigo-400 transition">${title}</h3>
+                    </div>
+                `;
+                animeGrid.appendChild(card);
+            });
+        }
+
+        // Load Kategori (Ongoing / Completed)
+        async function loadCategory(endpoint, label) {
+            backToGrid();
+            sectionTitle.textContent = label;
+            const res = await fetchAPI(endpoint);
+            if (!res) return;
+
+            const list = Array.isArray(res) ? res : (res.data || res.animeList || res.results || []);
+            renderGrid(list);
+        }
+
+        // Pencarian Anime
+        async function handleSearch(e) {
+            e.preventDefault();
+            const q = document.getElementById('searchInput').value.trim();
+            if (!q) return;
+            backToGrid();
+            sectionTitle.textContent = `Hasil Pencarian: "${q}"`;
+            
+            const res = await fetchAPI(`anime/search?q=${encodeURIComponent(q)}`);
+            if (!res) return;
+            const list = Array.isArray(res) ? res : (res.data || res.results || []);
+            renderGrid(list);
+        }
+
+        // Load Detail Anime & Daftar Episode
+        async function loadDetail(slug, fallbackTitle, fallbackPoster) {
+            if (!slug) return alert('Slug/ID anime tidak ditemukan di respons API.');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+
+            const res = await fetchAPI(`anime/${slug}`);
+            if (!res) return;
+
+            const data = res.data || res;
+            const title = data.title || fallbackTitle;
+            const poster = data.poster || data.thumb || fallbackPoster;
+            const synopsis = data.synopsis || data.sinopsis || 'Sinopsis belum tersedia.';
+            const episodes = data.episodes || data.episode_list || data.episodeList || [];
+
+            document.getElementById('detailContent').innerHTML = `
+                <img src="${poster}" class="w-44 h-64 object-cover rounded-lg shadow-lg mx-auto md:mx-0">
+                <div class="flex-grow">
+                    <h2 class="text-2xl font-bold text-white mb-2">${title}</h2>
+                    <div class="flex flex-wrap gap-2 text-xs text-slate-300 mb-4">
+                        <span class="bg-slate-800 px-2.5 py-1 rounded">Status: ${data.status || '-'}</span>
+                        <span class="bg-slate-800 px-2.5 py-1 rounded">Score: ${data.score || data.rating || '-'}</span>
+                    </div>
+                    <p class="text-sm text-slate-400 leading-relaxed">${synopsis}</p>
+                </div>
+            `;
+
+            const epContainer = document.getElementById('episodeList');
+            epContainer.innerHTML = '';
+
+            if (episodes.length === 0) {
+                epContainer.innerHTML = '<p class="col-span-full text-sm text-slate-500">Daftar episode kosong atau format endpoint berbeda.</p>';
+            } else {
+                episodes.forEach(ep => {
+                    const epTitle = ep.title || ep.episode || `Ep ${ep.number || ''}`;
+                    const epSlug = ep.slug || ep.id || ep.url;
+                    const btn = document.createElement('button');
+                    btn.className = 'bg-[#1a2234] hover:bg-indigo-600 text-slate-200 hover:text-white text-xs font-medium py-2.5 px-3 rounded border border-slate-700/70 transition truncate';
+                    btn.textContent = epTitle;
+                    btn.onclick = () => playEpisode(epSlug, `${title} - ${epTitle}`);
+                    epContainer.appendChild(btn);
+                });
+            }
+
+            animeGrid.classList.add('hidden');
+            document.getElementById('gridHeader').classList.add('hidden');
+            detailSection.classList.remove('hidden');
+        }
+
+        // Putar Video Episode
+        async function playEpisode(epSlug, fullTitle) {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            playerSection.classList.remove('hidden');
+            document.getElementById('playerTitle').textContent = fullTitle;
+
+            const res = await fetchAPI(`episode/${epSlug}`);
+            if (!res) return;
+
+            const data = res.data || res;
+            const streamUrl = data.stream_url || data.iframe || data.url || data.video || '';
+            const servers = data.servers || data.mirrors || [];
+
+            const videoFrame = document.getElementById('videoFrame');
+            if (streamUrl) {
+                videoFrame.src = streamUrl;
+            }
+
+            const serverList = document.getElementById('serverList');
+            serverList.innerHTML = '';
+            if (Array.isArray(servers) && servers.length > 0) {
+                servers.forEach(srv => {
+                    const sBtn = document.createElement('button');
+                    sBtn.className = 'text-xs bg-slate-800 hover:bg-indigo-600 px-3 py-1.5 rounded text-white transition';
+                    sBtn.textContent = srv.name || srv.server || srv.quality || 'Server';
+                    sBtn.onclick = () => { videoFrame.src = srv.url || srv.iframe; };
+                    serverList.appendChild(sBtn);
+                });
+            }
+        }
+
+        function closePlayer() {
+            document.getElementById('videoFrame').src = '';
+            playerSection.classList.add('hidden');
+        }
+
+        function backToGrid() {
+            detailSection.classList.add('hidden');
+            animeGrid.classList.remove('hidden');
+            document.getElementById('gridHeader').classList.remove('hidden');
+        }
+
+        function loadHome() {
+            closePlayer();
+            loadCategory('anime/ongoing', 'Anime Ongoing Terbaru');
+        }
+
+        loadHome();
+    </script>
+</body>
+</html>
