@@ -22,9 +22,11 @@
             </a>
 
             <!-- Menu Navigasi -->
-            <div class="flex items-center gap-4 text-sm font-medium">
-                <button onclick="loadCategory('anime/ongoing', 'Anime Ongoing')" class="hover:text-indigo-400 transition">Ongoing</button>
-                <button onclick="loadCategory('anime/completed', 'Anime Tamat')" class="hover:text-indigo-400 transition">Completed</button>
+            <div class="flex flex-wrap items-center gap-4 text-sm font-medium">
+                <button onclick="loadCategory('anime/ongoing?page=1&per_page=20', 'Anime Ongoing')" class="hover:text-indigo-400 transition">Ongoing</button>
+                <button onclick="loadCategory('anime/completed?page=1&per_page=20', 'Anime Tamat')" class="hover:text-indigo-400 transition">Completed</button>
+                <button onclick="loadCategory('anime/donghua?page=1&per_page=20', 'Donghua')" class="hover:text-indigo-400 transition">Donghua</button>
+                <button onclick="loadCategory('anime/movies?page=1&per_page=20', 'Anime Movie')" class="hover:text-indigo-400 transition">Movies</button>
             </div>
 
             <!-- Form Pencarian -->
@@ -118,7 +120,6 @@
                 const poster = item.poster || item.thumb || item.image || 'https://via.placeholder.com/300x420?text=No+Image';
                 const epText = item.current_episode ? `Ep ${item.current_episode}` : (item.status || 'Sub Indo');
                 const rating = item.rating ? `★ ${item.rating}` : '';
-                const animeId = item.id || item.slug || '';
 
                 const card = document.createElement('div');
                 card.className = 'bg-[#111622] rounded-lg overflow-hidden border border-slate-800/80 cursor-pointer card-hover transition flex flex-col';
@@ -157,29 +158,19 @@
             backToGrid();
             sectionTitle.textContent = `Hasil Pencarian: "${q}"`;
             
-            const res = await fetchAPI(`anime/search?q=${encodeURIComponent(q)}`);
+            const res = await fetchAPI(`anime/search?q=${encodeURIComponent(q)}&page=1&per_page=20`);
             if (!res) return;
             const list = Array.isArray(res) ? res : (res.data || res.results || []);
             renderGrid(list);
         }
 
-        // Mencoba beberapa kemungkinan rute detail API OmnifyLabs
+        // Endpoint resmi: /anime/detail?id=...
         async function loadDetail(item) {
             const animeId = item.id || item.slug;
             if (!animeId) return alert('ID anime tidak ditemukan.');
             window.scrollTo({ top: 0, behavior: 'smooth' });
 
-            // Coba rute /anime/detail/:id terlebih dahulu
-            let res = await fetchAPI(`anime/detail/${animeId}`);
-            
-            // Jika gagal, coba rute cadangan /anime/info/:id
-            if (!res || res.status === 'error' || res.success === false) {
-                const resAlt = await fetchAPI(`anime/info/${animeId}`);
-                if (resAlt && resAlt.success !== false && resAlt.status !== 'error') {
-                    res = resAlt;
-                }
-            }
-
+            const res = await fetchAPI(`anime/detail?id=${encodeURIComponent(animeId)}`);
             const isError = !res || res.status === 'error' || res.success === false;
             const data = (!isError && res.data) ? res.data : (isError ? item : res);
 
@@ -209,10 +200,11 @@
             if (isError) {
                 epContainer.innerHTML = `
                     <div class="col-span-full bg-red-950/40 border border-red-800/60 p-3 rounded text-xs text-red-300">
-                        <p class="font-bold mb-1">Endpoint detail API belum cocok. Respons server:</p>
+                        <p class="font-bold mb-1">Gagal memuat detail. Respons server:</p>
                         <pre class="overflow-x-auto text-[11px]">${JSON.stringify(res, null, 2)}</pre>
                     </div>`;
             } else if (episodes.length === 0) {
+                // Jika nama field array episode berbeda, tampilkan struktur data agar mudah dicek
                 epContainer.innerHTML = `<pre class="col-span-full text-xs text-slate-400 overflow-x-auto">${JSON.stringify(data, null, 2)}</pre>`;
             } else {
                 episodes.forEach(ep => {
@@ -232,28 +224,26 @@
             detailSection.classList.remove('hidden');
         }
 
+        // Endpoint resmi: /anime/episode?id=...
         async function playEpisode(epId, fullTitle) {
             window.scrollTo({ top: 0, behavior: 'smooth' });
             playerSection.classList.remove('hidden');
             document.getElementById('playerTitle').textContent = fullTitle;
 
-            // Coba rute /anime/episode/:id lalu cadangan /episode/:id
-            let res = await fetchAPI(`anime/episode/${epId}`);
-            if (!res || res.status === 'error' || res.success === false) {
-                res = await fetchAPI(`episode/${epId}`);
-            }
-
+            const res = await fetchAPI(`anime/episode?id=${encodeURIComponent(epId)}`);
             const data = (res && res.data) ? res.data : res;
-            const streamUrl = data.stream_url || data.streaming_url || data.iframe || data.url || data.video_url || '';
-            const servers = data.servers || data.mirrors || data.streams || data.qualities || [];
+
+            // Mencari URL stream utama dan daftar server/resolusi
+            let servers = data.streams || data.servers || data.mirrors || data.qualities || [];
+            let streamUrl = data.stream_url || data.streaming_url || data.iframe || data.url || data.video_url || '';
+
+            if (!streamUrl && Array.isArray(servers) && servers.length > 0) {
+                streamUrl = servers[0].url || servers[0].stream_url || servers[0].iframe || servers[0].link || '';
+            }
 
             const playerContainer = document.getElementById('playerContainer');
             if (streamUrl) {
-                if (streamUrl.includes('.mp4') || streamUrl.includes('.m3u8')) {
-                    playerContainer.innerHTML = `<video src="${streamUrl}" controls autoplay class="w-full h-full"></video>`;
-                } else {
-                    playerContainer.innerHTML = `<iframe src="${streamUrl}" class="w-full h-full border-0" allowfullscreen></iframe>`;
-                }
+                renderPlayer(streamUrl);
             } else {
                 playerContainer.innerHTML = `<pre class="p-4 text-xs text-red-300 overflow-auto w-full h-full">${JSON.stringify(res, null, 2)}</pre>`;
             }
@@ -266,16 +256,19 @@
                     if (!sUrl) return;
                     const sBtn = document.createElement('button');
                     sBtn.className = 'text-xs bg-slate-800 hover:bg-indigo-600 px-3 py-1.5 rounded text-white transition';
-                    sBtn.textContent = srv.name || srv.server || srv.quality || srv.resolution || 'Server';
-                    sBtn.onclick = () => {
-                        if (sUrl.includes('.mp4') || sUrl.includes('.m3u8')) {
-                            playerContainer.innerHTML = `<video src="${sUrl}" controls autoplay class="w-full h-full"></video>`;
-                        } else {
-                            playerContainer.innerHTML = `<iframe src="${sUrl}" class="w-full h-full border-0" allowfullscreen></iframe>`;
-                        }
-                    };
+                    sBtn.textContent = srv.quality || srv.resolution || srv.name || srv.server || 'Server';
+                    sBtn.onclick = () => renderPlayer(sUrl);
                     serverList.appendChild(sBtn);
                 });
+            }
+        }
+
+        function renderPlayer(url) {
+            const playerContainer = document.getElementById('playerContainer');
+            if (url.includes('.mp4') || url.includes('.m3u8')) {
+                playerContainer.innerHTML = `<video src="${url}" controls autoplay playsinline class="w-full h-full"></video>`;
+            } else {
+                playerContainer.innerHTML = `<iframe src="${url}" class="w-full h-full border-0" allowfullscreen></iframe>`;
             }
         }
 
@@ -292,7 +285,7 @@
 
         function loadHome() {
             closePlayer();
-            loadCategory('anime/ongoing', 'Anime Ongoing Terbaru');
+            loadCategory('anime/ongoing?page=1&per_page=20', 'Anime Ongoing Terbaru');
         }
 
         loadHome();
